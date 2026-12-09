@@ -175,7 +175,7 @@ class MGSmartHome(App):
                     app.bt = None
                     app.set_status("Bluetooth: Disconnected")
                     if message:
-                        app.show_error("SOCKET")
+                        app.show_error(str(message))
 
             self.bt_listener = BluetoothEvents()
             BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP")
