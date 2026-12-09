@@ -2,7 +2,12 @@ from kivy.app import App
 from kivy.lang import Builder
 from kivy.clock import Clock
 from kivy.utils import platform
+from kivy.core.text import LabelBase
+import os
 import threading
+
+import arabic_reshaper
+from bidi.algorithm import get_display
 
 KV = """
 BoxLayout:
@@ -48,10 +53,15 @@ BoxLayout:
     Label:
         id: info
         text: "Pair HC-05 in Android Bluetooth settings first."
+        font_name: app.persian_font
 """
 
 class MGSmartHome(App):
     def build(self):
+        self.persian_font = os.path.join(os.path.dirname(__file__), "assets", "Vazirmatn-Regular.ttf")
+        if os.path.exists(self.persian_font):
+            LabelBase.register(name="Vazirmatn", fn_regular=self.persian_font)
+            self.persian_font = "Vazirmatn"
         self.sock = None
         self.devices = {}
         self.connected = False
@@ -62,7 +72,14 @@ class MGSmartHome(App):
         return Builder.load_string(KV)
 
     def set_info(self, msg):
-        Clock.schedule_once(lambda dt: setattr(self.root.ids.info, "text", str(msg)), 0)
+        text = str(msg)
+        # Shape Persian/Arabic letters and apply right-to-left display ordering.
+        if any("\u0600" <= ch <= "\u06ff" for ch in text):
+            try:
+                text = get_display(arabic_reshaper.reshape(text))
+            except Exception:
+                pass
+        Clock.schedule_once(lambda dt, value=text: setattr(self.root.ids.info, "text", value), 0)
 
     def permissions(self, *_):
         try:
