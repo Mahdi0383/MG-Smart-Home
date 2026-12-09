@@ -3,9 +3,9 @@ title = MG Smart Home
 package.name = mgsmarthome
 package.domain = com.mg
 source.dir = .
-source.include_exts = py,kv,png,jpg,atlas,txt
+source.include_exts = py,kv,png,jpg,atlas,txt,ttf
 version = 1.0.0
-requirements = python3,kivy,pyjnius
+requirements = python3,kivy,pyjnius,arabic-reshaper,python-bidi
 orientation = portrait
 fullscreen = 0
 
