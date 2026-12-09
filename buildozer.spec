@@ -20,3 +20,4 @@ android.ndk = 25b
 android.archs = arm64-v8a
 android.permissions = BLUETOOTH,BLUETOOTH_ADMIN,BLUETOOTH_CONNECT,RECORD_AUDIO
 android.accept_sdk_license = True
+android.skip_update = True
