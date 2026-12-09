@@ -182,19 +182,13 @@ class MGSmartHome(App):
                     except Exception:
                         pass
 
-            # Last-resort channel 1 socket, commonly used by HC-05 modules.
+            # Last-resort RFCOMM channel 1 socket, commonly supported by HC-05.
             try:
-                fallback = device.getClass().getMethod(
-                    "createRfcommSocket", autoclass("java.lang.Class[]")()
-                )
-            except Exception:
-                fallback = None
-            try:
-                method = device.getClass().getMethod(
-                    "createRfcommSocket", [autoclass("java.lang.Integer").TYPE]
-                )
-                sock = method.invoke(device, [autoclass("java.lang.Integer").valueOf(1)])
-                adapter.cancelDiscovery()
+                sock = device.createRfcommSocket(1)
+                try:
+                    adapter.cancelDiscovery()
+                except Exception:
+                    pass
                 sock.connect()
                 self.sock = sock
                 self.connected = True
