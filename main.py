@@ -54,11 +54,11 @@ BoxLayout:
 class MGSmartHome(App):
     def build(self):
         # Keep startup independent from optional font and RTL packages.
-        self.sock = None
         self.devices = {}
         self.connected = False
         self.connecting = False
-        self.listener = None
+        self.bt = None
+        self.bt_listener = None
         self.recognizer = None
         if platform == "android":
             Clock.schedule_once(self.permissions, 1)
@@ -81,6 +81,11 @@ class MGSmartHome(App):
             self.set_info("Run this feature in the Android APK.")
             return
         try:
+            from android.permissions import check_permission, request_permissions, Permission
+            if not check_permission(Permission.BLUETOOTH_CONNECT):
+                request_permissions([Permission.BLUETOOTH_CONNECT])
+                self.set_info("Allow Nearby devices permission, then press REFRESH again.")
+                return
             from jnius import autoclass
             adapter = autoclass("android.bluetooth.BluetoothAdapter").getDefaultAdapter()
             if adapter is None or not adapter.isEnabled():
@@ -244,7 +249,7 @@ class MGSmartHome(App):
     def on_stop(self):
         self.connected = False
         try:
-            if self.sock: self.sock.close()
+            if self.bt: self.bt.close()
             if self.recognizer: self.recognizer.destroy()
         except Exception: pass
 
