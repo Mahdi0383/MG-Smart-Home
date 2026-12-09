@@ -1,0 +1,21 @@
+[app]
+title = MG Smart Home
+package.name = mgsmarthome
+package.domain = com.mg
+source.dir = .
+source.include_exts = py,kv,png,jpg,atlas,txt
+version = 1.0.0
+requirements = python3,kivy,pyjnius
+orientation = portrait
+fullscreen = 0
+
+[buildozer]
+log_level = 2
+warn_on_root = 1
+
+android.api = 35
+android.minapi = 23
+android.ndk = 25b
+android.archs = arm64-v8a
+android.permissions = BLUETOOTH,BLUETOOTH_ADMIN,BLUETOOTH_CONNECT,RECORD_AUDIO
+android.accept_sdk_license = True
