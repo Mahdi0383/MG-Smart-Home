@@ -107,86 +107,79 @@ class MGSmartHome(App):
         if self.connecting:
             self.set_info("Connection attempt is already running.")
             return
-        address = self.devices.get(self.root.ids.device.text)
-        if not address:
-            self.set_info("Select a paired HC-05 device first.")
+        if self.connected:
+            self.set_info("Already connected.")
             return
-        self.connecting = True
-        self.root.ids.status.text = "Bluetooth: Connecting..."
-        self.set_info("Connecting to HC-05...")
-        threading.Thread(target=self._connect, args=(address,), daemon=True).start()
-
-    def _connect(self, address):
-        from jnius import autoclass
-        sock = None
-        errors = []
         try:
-            BluetoothAdapter = autoclass("android.bluetooth.BluetoothAdapter")
-            adapter = BluetoothAdapter.getDefaultAdapter()
-            if adapter is None or not adapter.isEnabled():
-                raise Exception("Bluetooth is disabled. Turn it on and retry.")
-            device = adapter.getRemoteDevice(address)
-            UUID = autoclass("java.util.UUID")
-            uid = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+            from android.permissions import check_permission, request_permissions, Permission
+            if not check_permission(Permission.BLUETOOTH_CONNECT):
+                request_permissions([Permission.BLUETOOTH_CONNECT])
+                self.set_info("Allow Nearby devices permission, then press CONNECT again.")
+                return
+            address = self.devices.get(self.root.ids.device.text)
+            if not address:
+                self.set_info("Select a paired HC-05 first. Press REFRESH.")
+                return
+            from jnius import autoclass, PythonJavaClass, java_method
+            activity = autoclass("org.kivy.android.PythonActivity").mActivity
+            app = self
 
-            # Match Kai Morich SimpleBluetoothTerminal SerialSocket.java:
-            # Bluetooth Classic RFCOMM + standard SPP UUID + secure socket.
-            # No insecure socket or fixed-channel fallback.
-            sock = device.createRfcommSocketToServiceRecord(uid)
-            sock.connect()
+            class BluetoothEvents(PythonJavaClass):
+                __javainterfaces__ = ["com/mg/smarthome/BluetoothSPPListener"]
+                __javacontext__ = "app"
 
-            self.sock = sock
-            self.connected = True
-            self.connecting = False
-            Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Connected"), 0)
-            self.set_info("HC-05 connected successfully.")
-            threading.Thread(target=self._reader, daemon=True).start()
-            self.send("STATUS")
+                @java_method("()V")
+                def onConnected(self):
+                    app.connecting = False
+                    app.connected = True
+                    app.set_status("Bluetooth: Connected")
+                    app.set_info("HC-05 connected successfully.")
+                    app.send("STATUS")
 
+                @java_method("(Ljava/lang/String;)V")
+                def onConnectError(self, message):
+                    app.connecting = False
+                    app.connected = False
+                    app.bt = None
+                    app.set_status("Bluetooth: Not connected")
+                    app.set_info("SPP connection failed: " + str(message))
+
+                @java_method("(Ljava/lang/String;)V")
+                def onLine(self, line):
+                    value = str(line)
+                    Clock.schedule_once(lambda dt, v=value: setattr(app.root.ids.lamp, "text", "Lamp status: " + v), 0)
+
+                @java_method("(Ljava/lang/String;)V")
+                def onDisconnected(self, message):
+                    app.connected = False
+                    app.connecting = False
+                    app.bt = None
+                    app.set_status("Bluetooth: Disconnected")
+                    if message:
+                        app.set_info("Bluetooth disconnected: " + str(message))
+
+            self.bt_listener = BluetoothEvents()
+            BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP")
+            self.bt = BluetoothSPP(activity, address, self.bt_listener)
+            self.connecting = True
+            self.set_status("Bluetooth: Connecting...")
+            self.set_info("Connecting using native Android SPP...")
+            self.bt.start()
         except Exception as e:
-            self.connected = False
             self.connecting = False
-            self.sock = None
-            try:
-                if sock:
-                    sock.close()
-            except Exception:
-                pass
-            Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Not connected"), 0)
-            self.set_info("Connection failed: " + str(e))
-
-    def _reader(self):
-        buf = bytearray()
-        try:
-            stream = self.sock.getInputStream()
-            while self.connected:
-                b = stream.read()
-                if b < 0: break
-                if b in (10, 13):
-                    if buf:
-                        line = bytes(buf).decode("utf-8", "ignore").strip()
-                        buf.clear()
-                        Clock.schedule_once(lambda dt, v=line: setattr(self.root.ids.lamp, "text", "Lamp status: " + v), 0)
-                else:
-                    buf.append(b)
-        except Exception as e:
-            self.set_info("Bluetooth read error: " + str(e))
-        self.connected = False
-        Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Disconnected"), 0)
+            self.bt = None
+            self.set_status("Bluetooth: Not connected")
+            self.set_info("Bluetooth initialization error: " + str(e))
 
     def send(self, command):
-        if not self.connected or not self.sock:
+        if not self.connected or self.bt is None:
             self.set_info("Connect to HC-05 first.")
             return
-        def worker():
-            try:
-                out = self.sock.getOutputStream()
-                out.write((command + "\n").encode("utf-8"))
-                out.flush()
-                self.set_info("Sent: " + command)
-            except Exception as e:
-                self.set_info("Send error: " + str(e))
-        threading.Thread(target=worker, daemon=True).start()
+        try:
+            self.bt.write(str(command))
+            self.set_info("Sent: " + str(command))
+        except Exception as e:
+            self.set_info("Send error: " + str(e))
 
     def voice(self):
         if platform != "android":
