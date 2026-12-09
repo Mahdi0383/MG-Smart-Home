@@ -37,7 +37,7 @@ public final class BluetoothSPP {
 
     private BluetoothSocket tryConnect(BluetoothDevice device, int mode) throws Exception {
         BluetoothSocket candidate = null;
-        String methodName;
+        String methodName = "RFCOMM";
         try {
             if (mode == 0) {
                 methodName = "secure SPP";
