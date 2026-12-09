@@ -34,6 +34,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer cython==0.29.36
+      - name: Prepare Persian font
+        run: |
+          mkdir -p assets
+          base64 -d assets/Vazirmatn-Regular.ttf.b64 > assets/Vazirmatn-Regular.ttf
+          test -s assets/Vazirmatn-Regular.ttf
       - name: Build debug APK
         run: |
           export JAVA_HOME="${JAVA_HOME_17_X64}"
