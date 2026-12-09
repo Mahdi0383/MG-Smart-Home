@@ -125,11 +125,6 @@ class MGSmartHome(App):
             adapter = BluetoothAdapter.getDefaultAdapter()
             if adapter is None or not adapter.isEnabled():
                 raise Exception("Bluetooth is disabled. Turn it on and retry.")
-            try:
-                adapter.cancelDiscovery()
-            except Exception:
-                pass
-
             device = adapter.getRemoteDevice(address)
             UUID = autoclass("java.util.UUID")
             uid = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
@@ -138,7 +133,8 @@ class MGSmartHome(App):
             # can leave some HC-05 firmware temporarily busy.
             try:
                 sock = device.createInsecureRfcommSocketToServiceRecord(uid)
-                adapter.cancelDiscovery()
+                # cancelDiscovery requires BLUETOOTH_SCAN on Android 12+.
+                # It is unnecessary for this paired-device SPP connection.
                 sock.connect()
             except Exception as e:
                 errors.append("Insecure SPP: " + str(e))
@@ -152,7 +148,6 @@ class MGSmartHome(App):
             # Standard HC-05 RFCOMM channel 1 fallback.
             if sock is None:
                 try:
-                    adapter.cancelDiscovery()
                     sock = device.createRfcommSocket(1)
                     sock.connect()
                 except Exception as e:
