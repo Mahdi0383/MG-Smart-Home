@@ -69,6 +69,11 @@ class MGSmartHome(App):
         text = str(msg)
         Clock.schedule_once(lambda dt, value=text: setattr(self.root.ids.info, "text", value), 0)
 
+    def set_status(self, msg):
+        # Bluetooth callbacks arrive from a native Java worker thread.
+        text = str(msg)
+        Clock.schedule_once(lambda dt, value=text: setattr(self.root.ids.status, "text", value), 0)
+
     def permissions(self, *_):
         try:
             from android.permissions import request_permissions, Permission
