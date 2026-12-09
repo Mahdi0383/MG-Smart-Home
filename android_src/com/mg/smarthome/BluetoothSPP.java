@@ -36,9 +36,20 @@ public final class BluetoothSPP {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null || !adapter.isEnabled()) throw new IOException("Bluetooth is disabled");
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            BluetoothSocket candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            socket = candidate;
-            candidate.connect();
+            // Match common HC-05 terminal behavior: stop discovery and try
+            // insecure RFCOMM first, then fall back to authenticated SPP.
+            try { adapter.cancelDiscovery(); } catch (Exception ignored) {}
+            BluetoothSocket candidate = null;
+            try {
+                candidate = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                socket = candidate;
+                candidate.connect();
+            } catch (Exception insecureError) {
+                try { if (candidate != null) candidate.close(); } catch (Exception ignored) {}
+                candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                socket = candidate;
+                candidate.connect();
+            }
             connected = true;
             running = true;
             listener.onConnected();
