@@ -148,7 +148,7 @@ class MGSmartHome(App):
         def worker():
             try:
                 out = self.sock.getOutputStream()
-                out.write((command + "\\n").encode("utf-8"))
+                out.write((command + "\n").encode("utf-8"))
                 out.flush()
                 self.set_info("Sent: " + command)
             except Exception as e:
