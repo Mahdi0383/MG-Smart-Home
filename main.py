@@ -65,9 +65,18 @@ class MGSmartHome(App):
         return Builder.load_string(KV)
 
     def set_info(self, msg):
-        # Keep status updates simple and safe during Android startup.
+        # Short diagnostic labels fit on every phone screen.
         text = str(msg)
         Clock.schedule_once(lambda dt, value=text: setattr(self.root.ids.info, "text", value), 0)
+
+    def show_error(self, code):
+        allowed = {"PERMISSION", "BT_OFF", "NO_ADAPTER", "NOT_PAIRED",
+                   "TIMEOUT", "AUTH", "BUSY", "REFUSED", "SOCKET",
+                   "SEND", "VOICE", "UNKNOWN"}
+        value = str(code).upper()
+        if value not in allowed:
+            value = "UNKNOWN"
+        self.set_info("ERROR: " + value)
 
     def set_status(self, msg):
         # Bluetooth callbacks arrive from a native Java worker thread.
@@ -79,7 +88,7 @@ class MGSmartHome(App):
             from android.permissions import request_permissions, Permission
             request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT, Permission.RECORD_AUDIO])
         except Exception as e:
-            self.set_info("Permission request: " + str(e))
+            self.show_error("PERMISSION")
 
     def refresh_devices(self):
         if platform != "android":
@@ -94,7 +103,7 @@ class MGSmartHome(App):
             from jnius import autoclass
             adapter = autoclass("android.bluetooth.BluetoothAdapter").getDefaultAdapter()
             if adapter is None or not adapter.isEnabled():
-                self.set_info("Enable Bluetooth in Android settings.")
+                self.show_error("BT_OFF")
                 return
             it = adapter.getBondedDevices().iterator()
             values, self.devices = [], {}
@@ -111,7 +120,7 @@ class MGSmartHome(App):
                 self.root.ids.device.text = "No paired devices"
                 self.set_info("Pair HC-05 in Android Bluetooth settings first.")
         except Exception as e:
-            self.set_info("Bluetooth error: " + str(e))
+            self.show_error("PERMISSION" if "permission" in str(e).lower() or "security" in str(e).lower() else "UNKNOWN")
 
     def connect_device(self):
         if self.connecting:
@@ -128,7 +137,7 @@ class MGSmartHome(App):
                 return
             address = self.devices.get(self.root.ids.device.text)
             if not address:
-                self.set_info("Select a paired HC-05 first. Press REFRESH.")
+                self.show_error("NOT_PAIRED")
                 return
             from jnius import autoclass, PythonJavaClass, java_method
             activity = autoclass("org.kivy.android.PythonActivity").mActivity
@@ -152,7 +161,7 @@ class MGSmartHome(App):
                     app.connected = False
                     app.bt = None
                     app.set_status("Bluetooth: Not connected")
-                    app.set_info("SPP connection failed: " + str(message))
+                    app.show_error(str(message))
 
                 @java_method("(Ljava/lang/String;)V")
                 def onLine(self, line):
@@ -166,7 +175,7 @@ class MGSmartHome(App):
                     app.bt = None
                     app.set_status("Bluetooth: Disconnected")
                     if message:
-                        app.set_info("Bluetooth disconnected: " + str(message))
+                        app.show_error("SOCKET")
 
             self.bt_listener = BluetoothEvents()
             BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP")
@@ -179,7 +188,7 @@ class MGSmartHome(App):
             self.connecting = False
             self.bt = None
             self.set_status("Bluetooth: Not connected")
-            self.set_info("Bluetooth initialization error: " + str(e))
+            self.show_error("PERMISSION" if "permission" in str(e).lower() or "security" in str(e).lower() else "UNKNOWN")
 
     def send(self, command):
         if not self.connected or self.bt is None:
@@ -189,7 +198,7 @@ class MGSmartHome(App):
             self.bt.write(str(command))
             self.set_info("Sent: " + str(command))
         except Exception as e:
-            self.set_info("Send error: " + str(e))
+            self.show_error("SEND")
 
     def voice(self):
         if platform != "android":
@@ -220,7 +229,7 @@ class MGSmartHome(App):
                 @java_method("()V")
                 def onEndOfSpeech(self): pass
                 @java_method("(I)V")
-                def onError(self, e): app.set_info("Speech error: " + str(e))
+                def onError(self, e): app.show_error("VOICE")
                 @java_method("(Landroid/os/Bundle;)V")
                 def onResults(self, bundle):
                     try:
@@ -249,7 +258,7 @@ class MGSmartHome(App):
                 self.recognizer.startListening(intent)
             start()
         except Exception as e:
-            self.set_info("Voice error: " + str(e))
+            self.show_error("VOICE")
 
     def on_stop(self):
         self.connected = False
