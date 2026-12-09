@@ -93,7 +93,7 @@ public final class BluetoothSPP {
         BluetoothSocket current = socket;
         if (!connected || current == null) throw new IOException("SPP socket is not connected");
         OutputStream output = current.getOutputStream();
-        output.write((command + "\\n").getBytes(StandardCharsets.UTF_8));
+        output.write((command + "\n").getBytes(StandardCharsets.UTF_8));
         output.flush();
     }
 
