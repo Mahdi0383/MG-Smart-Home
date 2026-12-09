@@ -14,7 +14,6 @@ import java.util.UUID;
 public final class BluetoothSPP {
     private static final UUID SPP_UUID =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-
     private final Context context;
     private final String address;
     private final BluetoothSPPListener listener;
@@ -37,16 +36,10 @@ public final class BluetoothSPP {
 
     private BluetoothSocket tryConnect(BluetoothDevice device, int mode) throws Exception {
         BluetoothSocket candidate = null;
-        String methodName = "RFCOMM";
         try {
-            if (mode == 0) {
-                methodName = "secure SPP";
-                candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            } else if (mode == 1) {
-                methodName = "insecure SPP";
-                candidate = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-            } else {
-                methodName = "RFCOMM channel 1";
+            if (mode == 0) candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            else if (mode == 1) candidate = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+            else {
                 Method method = device.getClass().getMethod("createRfcommSocket", int.class);
                 candidate = (BluetoothSocket) method.invoke(device, 1);
             }
@@ -54,49 +47,61 @@ public final class BluetoothSPP {
             candidate.connect();
             return candidate;
         } catch (Exception e) {
-            if (candidate != null) {
-                try { candidate.close(); } catch (Exception ignored) {}
-            }
+            if (candidate != null) try { candidate.close(); } catch (Exception ignored) {}
             if (socket == candidate) socket = null;
-            Throwable cause = e;
-            while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
-            String detail = cause.getClass().getName() + ": " +
-                (cause.getMessage() == null ? "(no detail)" : cause.getMessage());
-            throw new IOException(methodName + " failed -> " + detail, e);
+            throw e;
         }
+    }
+
+    private String errorCode(Throwable error) {
+        StringBuilder all = new StringBuilder();
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            all.append(' ').append(t.getClass().getName()).append(' ')
+               .append(t.getMessage() == null ? "" : t.getMessage());
+        }
+        String s = all.toString().toLowerCase();
+        if (s.contains("securityexception") || s.contains("permission")) return "PERMISSION";
+        if (s.contains("no_adapter")) return "NO_ADAPTER";
+        if (s.contains("not_paired")) return "NOT_PAIRED";
+        if (s.contains("bluetooth is off") || s.contains("disabled") || s.contains("bt_off")) return "BT_OFF";
+        if (s.contains("timeout") || s.contains("timed out") ||
+            s.contains("read ret:-1") || s.contains("read failed")) return "TIMEOUT";
+        if (s.contains("auth") || s.contains("bond") || s.contains("pair")) return "AUTH";
+        if (s.contains("busy") || s.contains("in use")) return "BUSY";
+        if (s.contains("refused")) return "REFUSED";
+        if (s.contains("socket") || s.contains("rfcomm") || s.contains("ioexception")) return "SOCKET";
+        return "UNKNOWN";
     }
 
     private void connectAndRead() {
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter == null) throw new IOException("Bluetooth adapter unavailable");
-            if (!adapter.isEnabled()) throw new IOException("Bluetooth is disabled");
+            if (adapter == null) throw new IOException("NO_ADAPTER");
+            if (!adapter.isEnabled()) throw new IOException("BT_OFF");
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            try { adapter.cancelDiscovery(); } catch (SecurityException ignored) {}
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED)
+                throw new IOException("NOT_PAIRED");
+            adapter.cancelDiscovery();
 
             BluetoothSocket active = null;
-            StringBuilder failures = new StringBuilder();
+            Exception lastError = null;
             for (int mode = 0; mode < 3 && active == null; mode++) {
-                try {
-                    active = tryConnect(device, mode);
-                } catch (Exception e) {
-                    if (failures.length() > 0) failures.append(" | ");
-                    failures.append(e.getMessage());
-                }
+                try { active = tryConnect(device, mode); }
+                catch (Exception e) { lastError = e; }
             }
             if (active == null) {
-                throw new IOException("All SPP connection methods failed: " + failures);
+                listener.onConnectError(lastError == null ? "UNKNOWN" : errorCode(lastError));
+                return;
             }
 
             connected = true;
             running = true;
             listener.onConnected();
-
             InputStream input = active.getInputStream();
             byte[] buffer = new byte[1024];
             while (running) {
                 int count = input.read(buffer);
-                if (count < 0) throw new IOException("Remote device closed the SPP stream");
+                if (count < 0) throw new IOException("remote stream closed");
                 if (count == 0) continue;
                 for (int i = 0; i < count; i++) {
                     int ch = buffer[i] & 0xff;
@@ -105,16 +110,13 @@ public final class BluetoothSPP {
                             listener.onLine(line.toString());
                             line.setLength(0);
                         }
-                    } else if (line.length() < 2048) {
-                        line.append((char) ch);
-                    }
+                    } else if (line.length() < 2048) line.append((char) ch);
                 }
             }
         } catch (Exception e) {
-            String message = e.getClass().getName() + ": " +
-                (e.getMessage() == null ? "(no detail)" : e.getMessage());
-            if (!connected) listener.onConnectError(message);
-            else if (running) listener.onDisconnected(message);
+            String code = errorCode(e);
+            if (!connected) listener.onConnectError(code);
+            else if (running) listener.onDisconnected(code);
         } finally {
             running = false;
             connected = false;
@@ -124,7 +126,7 @@ public final class BluetoothSPP {
 
     public synchronized void write(String command) throws IOException {
         BluetoothSocket current = socket;
-        if (!connected || current == null) throw new IOException("SPP socket is not connected");
+        if (!connected || current == null) throw new IOException("not connected");
         OutputStream output = current.getOutputStream();
         output.write((command + "\n").getBytes(StandardCharsets.UTF_8));
         output.flush();
@@ -138,8 +140,6 @@ public final class BluetoothSPP {
     private synchronized void closeSocket() {
         BluetoothSocket current = socket;
         socket = null;
-        if (current != null) {
-            try { current.close(); } catch (Exception ignored) {}
-        }
+        if (current != null) try { current.close(); } catch (Exception ignored) {}
     }
 }
