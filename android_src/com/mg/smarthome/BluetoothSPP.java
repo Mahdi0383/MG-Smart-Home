@@ -7,7 +7,6 @@ import android.content.Context;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
@@ -32,25 +31,6 @@ public final class BluetoothSPP {
         Thread worker = new Thread(this::connectAndRead, "MG-Bluetooth-SPP");
         worker.setDaemon(true);
         worker.start();
-    }
-
-    private BluetoothSocket tryConnect(BluetoothDevice device, int mode) throws Exception {
-        BluetoothSocket candidate = null;
-        try {
-            if (mode == 0) candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            else if (mode == 1) candidate = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-            else {
-                Method method = device.getClass().getMethod("createRfcommSocket", int.class);
-                candidate = (BluetoothSocket) method.invoke(device, 1);
-            }
-            socket = candidate;
-            candidate.connect();
-            return candidate;
-        } catch (Exception e) {
-            if (candidate != null) try { candidate.close(); } catch (Exception ignored) {}
-            if (socket == candidate) socket = null;
-            throw e;
-        }
     }
 
     private String errorCode(Throwable error) {
@@ -83,19 +63,11 @@ public final class BluetoothSPP {
                 throw new IOException("NOT_PAIRED");
             adapter.cancelDiscovery();
 
-            BluetoothSocket active = null;
-            StringBuilder failures = new StringBuilder();
-            for (int mode = 0; mode < 3 && active == null; mode++) {
-                try { active = tryConnect(device, mode); }
-                catch (Exception e) {
-                    failures.append(' ').append(e.getClass().getName()).append(' ')
-                            .append(e.getMessage() == null ? "" : e.getMessage());
-                }
-            }
-            if (active == null) {
-                listener.onConnectError(errorCode(new IOException(failures.toString())));
-                return;
-            }
+            // Match Kai Morich Serial Bluetooth Terminal 1.52 exactly:
+            // one secure RFCOMM socket using the standard SPP UUID.
+            BluetoothSocket active = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            socket = active;
+            active.connect();
 
             connected = true;
             running = true;
