@@ -77,7 +77,7 @@ class MGSmartHome(App):
     def permissions(self, *_):
         try:
             from android.permissions import request_permissions, Permission
-            request_permissions([Permission.BLUETOOTH_CONNECT, Permission.RECORD_AUDIO])
+            request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT, Permission.RECORD_AUDIO])
         except Exception as e:
             self.set_info("Permission request: " + str(e))
 
@@ -87,8 +87,8 @@ class MGSmartHome(App):
             return
         try:
             from android.permissions import check_permission, request_permissions, Permission
-            if not check_permission(Permission.BLUETOOTH_CONNECT):
-                request_permissions([Permission.BLUETOOTH_CONNECT])
+            if not check_permission(Permission.BLUETOOTH_SCAN) or not check_permission(Permission.BLUETOOTH_CONNECT):
+                request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT])
                 self.set_info("Allow Nearby devices permission, then press REFRESH again.")
                 return
             from jnius import autoclass
@@ -122,8 +122,8 @@ class MGSmartHome(App):
             return
         try:
             from android.permissions import check_permission, request_permissions, Permission
-            if not check_permission(Permission.BLUETOOTH_CONNECT):
-                request_permissions([Permission.BLUETOOTH_CONNECT])
+            if not check_permission(Permission.BLUETOOTH_SCAN) or not check_permission(Permission.BLUETOOTH_CONNECT):
+                request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT])
                 self.set_info("Allow Nearby devices permission, then press CONNECT again.")
                 return
             address = self.devices.get(self.root.ids.device.text)
