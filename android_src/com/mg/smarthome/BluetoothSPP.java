@@ -84,13 +84,16 @@ public final class BluetoothSPP {
             adapter.cancelDiscovery();
 
             BluetoothSocket active = null;
-            Exception lastError = null;
+            StringBuilder failures = new StringBuilder();
             for (int mode = 0; mode < 3 && active == null; mode++) {
                 try { active = tryConnect(device, mode); }
-                catch (Exception e) { lastError = e; }
+                catch (Exception e) {
+                    failures.append(' ').append(e.getClass().getName()).append(' ')
+                            .append(e.getMessage() == null ? "" : e.getMessage());
+                }
             }
             if (active == null) {
-                listener.onConnectError(lastError == null ? "UNKNOWN" : errorCode(lastError));
+                listener.onConnectError(errorCode(new IOException(failures.toString())));
                 return;
             }
 
