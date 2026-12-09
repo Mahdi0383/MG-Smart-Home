@@ -118,80 +118,72 @@ class MGSmartHome(App):
 
     def _connect(self, address):
         from jnius import autoclass
-        adapter = None
-        device = None
-        sockets = []
+        sock = None
         errors = []
         try:
             BluetoothAdapter = autoclass("android.bluetooth.BluetoothAdapter")
             adapter = BluetoothAdapter.getDefaultAdapter()
             if adapter is None or not adapter.isEnabled():
                 raise Exception("Bluetooth is disabled. Turn it on and retry.")
-            # Android recommends stopping discovery before an RFCOMM connection.
             try:
                 adapter.cancelDiscovery()
             except Exception:
                 pass
+
             device = adapter.getRemoteDevice(address)
             UUID = autoclass("java.util.UUID")
             uid = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
-            # HC-05 firmware varies: try standard secure SPP, then insecure SPP,
-            # then the commonly supported RFCOMM channel 1 fallback.
+            # HC-05 SPP: prefer insecure RFCOMM. A failed secure handshake
+            # can leave some HC-05 firmware temporarily busy.
             try:
-                sockets.append(device.createRfcommSocketToServiceRecord(uid))
+                sock = device.createInsecureRfcommSocketToServiceRecord(uid)
+                adapter.cancelDiscovery()
+                sock.connect()
             except Exception as e:
-                errors.append("secure socket: " + str(e))
-            try:
-                sockets.append(device.createInsecureRfcommSocketToServiceRecord(uid))
-            except Exception as e:
-                errors.append("insecure socket: " + str(e))
-
-            for index, sock in enumerate(sockets):
+                errors.append("Insecure SPP: " + str(e))
                 try:
-                    try:
-                        adapter.cancelDiscovery()
-                    except Exception:
-                        pass
-                    sock.connect()
-                    self.sock = sock
-                    self.connected = True
-                    self.connecting = False
-                    Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Connected"), 0)
-                    self.set_info("HC-05 connected successfully.")
-                    threading.Thread(target=self._reader, daemon=True).start()
-                    self.send("STATUS")
-                    return
-                except Exception as e:
-                    errors.append(("secure" if index == 0 else "insecure") + ": " + str(e))
-                    try:
+                    if sock:
                         sock.close()
-                    except Exception:
-                        pass
-
-            # Last-resort RFCOMM channel 1 socket, commonly supported by HC-05.
-            try:
-                sock = device.createRfcommSocket(1)
-                try:
-                    adapter.cancelDiscovery()
                 except Exception:
                     pass
-                sock.connect()
-                self.sock = sock
-                self.connected = True
-                self.connecting = False
-                Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Connected"), 0)
-                self.set_info("HC-05 connected using RFCOMM channel 1.")
-                threading.Thread(target=self._reader, daemon=True).start()
-                self.send("STATUS")
-                return
-            except Exception as e:
-                errors.append("channel 1 fallback: " + str(e))
-            raise Exception("All connection methods failed. " + " | ".join(errors[-3:]))
+                sock = None
+
+            # Standard HC-05 RFCOMM channel 1 fallback.
+            if sock is None:
+                try:
+                    adapter.cancelDiscovery()
+                    sock = device.createRfcommSocket(1)
+                    sock.connect()
+                except Exception as e:
+                    errors.append("Channel 1: " + str(e))
+                    try:
+                        if sock:
+                            sock.close()
+                    except Exception:
+                        pass
+                    sock = None
+
+            if sock is None:
+                raise Exception("Both HC-05 connection methods failed. " + " | ".join(errors))
+
+            self.sock = sock
+            self.connected = True
+            self.connecting = False
+            Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Connected"), 0)
+            self.set_info("HC-05 connected successfully.")
+            threading.Thread(target=self._reader, daemon=True).start()
+            self.send("STATUS")
+
         except Exception as e:
             self.connected = False
             self.connecting = False
             self.sock = None
+            try:
+                if sock:
+                    sock.close()
+            except Exception:
+                pass
             Clock.schedule_once(lambda dt: setattr(self.root.ids.status, "text", "Bluetooth: Not connected"), 0)
             self.set_info("Connection failed: " + str(e))
 
