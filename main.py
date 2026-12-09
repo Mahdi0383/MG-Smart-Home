@@ -129,15 +129,13 @@ class MGSmartHome(App):
             UUID = autoclass("java.util.UUID")
             uid = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
-            # HC-05 SPP: prefer insecure RFCOMM. A failed secure handshake
-            # can leave some HC-05 firmware temporarily busy.
+            # HC-05 normally exposes the standard secure SPP service.
+            # Try secure RFCOMM first (same mode used by many terminal apps).
             try:
-                sock = device.createInsecureRfcommSocketToServiceRecord(uid)
-                # cancelDiscovery requires BLUETOOTH_SCAN on Android 12+.
-                # It is unnecessary for this paired-device SPP connection.
+                sock = device.createRfcommSocketToServiceRecord(uid)
                 sock.connect()
             except Exception as e:
-                errors.append("Insecure SPP: " + str(e))
+                errors.append("Secure SPP: " + str(e))
                 try:
                     if sock:
                         sock.close()
@@ -145,7 +143,21 @@ class MGSmartHome(App):
                     pass
                 sock = None
 
-            # Standard HC-05 RFCOMM channel 1 fallback.
+            # Some HC-05 clones accept only an insecure SPP connection.
+            if sock is None:
+                try:
+                    sock = device.createInsecureRfcommSocketToServiceRecord(uid)
+                    sock.connect()
+                except Exception as e:
+                    errors.append("Insecure SPP: " + str(e))
+                    try:
+                        if sock:
+                            sock.close()
+                    except Exception:
+                        pass
+                    sock = None
+
+            # Last fallback: HC-05 standard RFCOMM channel 1.
             if sock is None:
                 try:
                     sock = device.createRfcommSocket(1)
