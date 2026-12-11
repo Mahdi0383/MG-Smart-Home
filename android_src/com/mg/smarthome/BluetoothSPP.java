@@ -128,6 +128,17 @@ public final class BluetoothSPP implements Runnable {
     @Override public void run() {
         BluetoothSocket candidate = null;
         try {
+            // Android recommends stopping discovery before RFCOMM connect.
+            // Discovery can keep the controller busy and cause connect() to fail
+            // with "read failed, socket might closed or timeout".
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null || !adapter.isEnabled())
+                throw new IOException("BT_OFF");
+            try {
+                if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            } catch (SecurityException e) {
+                throw new IOException("BLUETOOTH_PERMISSION", e);
+            }
             candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
             synchronized (this) { socket = candidate; }
             candidate.connect();
