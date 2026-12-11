@@ -102,7 +102,7 @@ class MGSmartHome(App):
             detail = "".join(traceback.format_exception(type(error), error, error.__traceback__))
         else:
             detail = str(error)
-        self.set_info("ERROR:\\n" + detail.strip())
+        self.set_info("ERROR:\n" + detail.strip())
 
     def set_status(self, msg):
         # Bluetooth callbacks arrive from a native Java worker thread.
