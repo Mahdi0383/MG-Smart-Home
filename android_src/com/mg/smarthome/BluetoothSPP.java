@@ -46,6 +46,7 @@ public final class BluetoothSPP implements Runnable {
     private volatile boolean connected;
     private volatile boolean closing;
     private boolean receiverRegistered;
+    private final StringBuilder receiveLine = new StringBuilder();
 
     private static final class Event {
         final int type;
@@ -153,7 +154,7 @@ public final class BluetoothSPP implements Runnable {
             while (connected && !closing) {
                 int count = input.read(buffer);
                 if (count < 0) throw new IOException("REMOTE_CLOSED");
-                if (count > 0) postEvent(5, new String(Arrays.copyOf(buffer, count), StandardCharsets.UTF_8));
+                if (count > 0) consume(buffer, count);
             }
         } catch (Exception e) {
             if (!closing) handleIoFailure("READ | " + detail(e));
@@ -163,7 +164,7 @@ public final class BluetoothSPP implements Runnable {
         }
     }
 
-    /** SerialService.write(): send raw bytes, without an application-level protocol. */
+    private void consume(byte[] bytes, int count) {\n        for (int i = 0; i < count; i++) {\n            int ch = bytes[i] & 0xff;\n            if (ch == 10 || ch == 13) {\n                if (receiveLine.length() > 0) {\n                    postEvent(5, receiveLine.toString());\n                    receiveLine.setLength(0);\n                }\n            } else if (receiveLine.length() < 2048) {\n                receiveLine.append((char) ch);\n            }\n        }\n    }\n\n    /** SerialService.write(): send raw bytes, without an application-level protocol. */
     public void write(String command) throws IOException {
         OutputStream stream;
         synchronized (this) {
