@@ -12,84 +12,62 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/*
+ * SPP transport modeled on Kai Morich's SerialSocket:
+ * secure RFCOMM + standard SPP UUID, connect/read on one worker,
+ * raw stream read and direct byte writes. No application protocol.
+ */
 public final class BluetoothSPP {
     private static final UUID SPP_UUID =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private final Context context;
+
     private final String address;
     private final BluetoothSPPListener listener;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile BluetoothSocket socket;
     private volatile boolean running;
     private volatile boolean connected;
+    private volatile boolean started;
     private final StringBuilder line = new StringBuilder();
-    private volatile String stage = "PAIRING";
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public BluetoothSPP(Context context, String address, BluetoothSPPListener listener) {
-        this.context = context.getApplicationContext();
+        // Keep constructor compatible with the Python/Kivy bridge.
         this.address = address;
         this.listener = listener;
     }
 
-    public void start() {
-        // Match Serial Bluetooth Terminal's single-thread executor approach.
-        executor.submit(this::connectAndRead);
+    // Equivalent to SerialSocket.connect(listener): queue the blocking
+    // RFCOMM connect and receive loop away from the Android UI thread.
+    public synchronized void start() {
+        if (started) return;
+        started = true;
+        executor.submit(this::run);
     }
 
-    private String errorCode(Throwable error) {
-        StringBuilder all = new StringBuilder();
-        for (Throwable t = error; t != null; t = t.getCause()) {
-            all.append(' ').append(t.getClass().getName()).append(' ')
-               .append(t.getMessage() == null ? "" : t.getMessage());
-        }
-        String s = all.toString().toLowerCase();
-        if (s.contains("securityexception") || s.contains("permission")) return "PERMISSION";
-        if (s.contains("no_adapter")) return "NO_ADAPTER";
-        if (s.contains("pair_timeout")) return "PAIR_TIMEOUT";
-        if (s.contains("pair_request_failed")) return "PAIR_FAILED";
-        if (s.contains("not_paired")) return "NOT_PAIRED";
-        if (s.contains("bluetooth is off") || s.contains("disabled") || s.contains("bt_off")) return "BT_OFF";
-        if (s.contains("timeout") || s.contains("timed out") ||
-            s.contains("read ret:-1") || s.contains("read failed")) return "TIMEOUT";
-        if (s.contains("auth") || s.contains("bond") || s.contains("pair")) return "AUTH";
-        if (s.contains("busy") || s.contains("in use")) return "BUSY";
-        if (s.contains("refused")) return "REFUSED";
-        if (s.contains("socket") || s.contains("rfcomm") || s.contains("ioexception")) return "SOCKET";
-        return "UNKNOWN";
+    private String diagnostic(Exception e) {
+        String name = e.getClass().getSimpleName();
+        String message = e.getMessage();
+        if (message == null || message.trim().isEmpty()) return name;
+        String detail = name + ": " + message.replace('\n', ' ').replace('\r', ' ');
+        return detail.length() > 90 ? detail.substring(0, 90) : detail;
     }
 
-    private void connectAndRead() {
+    private void run() {
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) throw new IOException("NO_ADAPTER");
             if (!adapter.isEnabled()) throw new IOException("BT_OFF");
-            BluetoothDevice device = adapter.getRemoteDevice(address);
 
-            // If HC-05 is not paired yet, ask Android to start system pairing.
-            // Android displays its standard pairing confirmation/PIN dialog.
-            if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
-                int state = device.getBondState();
-                if (state != BluetoothDevice.BOND_BONDING) {
-                    boolean requested = device.createBond();
-                    if (!requested) throw new IOException("PAIR_REQUEST_FAILED");
-                }
-                listener.onPairingRequired();
-                long deadline = System.currentTimeMillis() + 60000L;
-                while (System.currentTimeMillis() < deadline) {
-                    if (device.getBondState() == BluetoothDevice.BOND_BONDED) break;
-                    Thread.sleep(500L);
-                }
-                if (device.getBondState() != BluetoothDevice.BOND_BONDED)
-                    throw new IOException("PAIR_TIMEOUT");
-            }
+            // Like Serial Bluetooth Terminal: connect to an already bonded
+            // device; pairing is handled by Android settings, not the SPP layer.
+            BluetoothDevice device = adapter.getRemoteDevice(address);
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED)
+                throw new IOException("NOT_PAIRED");
 
             adapter.cancelDiscovery();
-
-            stage = "SPP";
             listener.onSppConnecting();
 
-            // Match Kai Morich Serial Bluetooth Terminal 1.52 exactly:
-            // one secure RFCOMM socket using the standard SPP UUID.
+            // Same secure RFCOMM socket creation used by SerialSocket.java.
             BluetoothSocket active = device.createRfcommSocketToServiceRecord(SPP_UUID);
             socket = active;
             active.connect();
@@ -97,6 +75,9 @@ public final class BluetoothSPP {
             connected = true;
             running = true;
             listener.onConnected();
+
+            // SerialSocket forwards raw InputStream data. We retain only a
+            // lightweight CR/LF line adapter for the existing MG status UI.
             InputStream input = active.getInputStream();
             byte[] buffer = new byte[1024];
             while (running) {
@@ -110,19 +91,29 @@ public final class BluetoothSPP {
                             listener.onLine(line.toString());
                             line.setLength(0);
                         }
-                    } else if (line.length() < 2048) line.append((char) ch);
+                    } else if (line.length() < 2048) {
+                        line.append((char) ch);
+                    }
                 }
             }
         } catch (Exception e) {
-            String code = errorCode(e);
-            if ("TIMEOUT".equals(code) && "SPP".equals(stage)) code = "SPP_TIMEOUT";
-            String detail = e.getClass().getSimpleName();
-            if (e.getMessage() != null && !e.getMessage().isEmpty())
-                detail += ": " + e.getMessage().replace('\n', ' ').replace('\r', ' ');
-            if (detail.length() > 90) detail = detail.substring(0, 90);
-            String diagnostic = code + " | " + detail;
-            if (!connected) listener.onConnectError(diagnostic);
-            else if (running) listener.onDisconnected(diagnostic);
+            String detail = diagnostic(e);
+            String lower = detail.toLowerCase();
+            String code;
+            if (lower.contains("securityexception") || lower.contains("permission")) code = "PERMISSION";
+            else if (lower.contains("no_adapter")) code = "NO_ADAPTER";
+            else if (lower.contains("bt_off")) code = "BT_OFF";
+            else if (lower.contains("not_paired")) code = "NOT_PAIRED";
+            else if (lower.contains("timeout") || lower.contains("timed out") ||
+                     lower.contains("read failed")) code = "SPP_TIMEOUT";
+            else if (lower.contains("auth") || lower.contains("bond")) code = "AUTH";
+            else if (lower.contains("refused")) code = "REFUSED";
+            else if (lower.contains("socket") || lower.contains("rfcomm") ||
+                     lower.contains("ioexception")) code = "SOCKET";
+            else code = "UNKNOWN";
+            String message = code + " | " + detail;
+            if (!connected) listener.onConnectError(message);
+            else if (running) listener.onDisconnected(message);
         } finally {
             running = false;
             connected = false;
@@ -130,22 +121,27 @@ public final class BluetoothSPP {
         }
     }
 
+    // Equivalent to SerialSocket.write(byte[]): direct bytes to OutputStream.
+    // CRLF matches Serial Bluetooth Terminal's default line ending.
     public synchronized void write(String command) throws IOException {
         BluetoothSocket current = socket;
         if (!connected || current == null) throw new IOException("not connected");
         OutputStream output = current.getOutputStream();
-        output.write((command + "\n").getBytes(StandardCharsets.UTF_8));
+        output.write((command + "\r\n").getBytes(StandardCharsets.UTF_8));
         output.flush();
     }
 
     public synchronized void close() {
         running = false;
         closeSocket();
+        executor.shutdownNow();
     }
 
     private synchronized void closeSocket() {
         BluetoothSocket current = socket;
         socket = null;
-        if (current != null) try { current.close(); } catch (Exception ignored) {}
+        if (current != null) {
+            try { current.close(); } catch (Exception ignored) {}
+        }
     }
 }
