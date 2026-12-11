@@ -3,3 +3,5 @@ Build trigger for HC-05 RFCOMM fallback.
 Diagnostic codes build: 1796845881453
 
 Secure SPP parity build: 20261209-01
+
+Fixed HC-05 MAC auto-connect: FB:B9:60:54:BB:AC
