@@ -4,34 +4,36 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-/*
- * Bluetooth Classic SPP transport. Secure RFCOMM is attempted first,
- * exactly as Kai Morich's SerialSocket. Some HC-05 firmware/Android
- * combinations expose the SPP channel as an insecure RFCOMM endpoint,
- * so an insecure SPP retry is made only if the secure attempt fails.
+/**
+ * Minimal Bluetooth Classic SPP transport following Kai Morich's
+ * SerialSocket connection sequence: bonded device, secure RFCOMM,
+ * socket.connect(), then raw input/output streams.
+ *
+ * No insecure socket, reflection channel, or custom protocol is used.
  */
-public final class BluetoothSPP {
+public final class BluetoothSPP implements Runnable {
     private static final UUID SPP_UUID =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
+    private final Context context;
     private final String address;
     private final BluetoothSPPListener listener;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
     private volatile BluetoothSocket socket;
-    private volatile boolean running;
     private volatile boolean connected;
+    private volatile boolean running;
     private volatile boolean started;
     private final StringBuilder line = new StringBuilder();
 
     public BluetoothSPP(Context context, String address, BluetoothSPPListener listener) {
+        this.context = context.getApplicationContext();
         this.address = address;
         this.listener = listener;
     }
@@ -39,47 +41,53 @@ public final class BluetoothSPP {
     public synchronized void start() {
         if (started) return;
         started = true;
-        executor.submit(this::run);
+        Thread worker = new Thread(this, "MG-SPP");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private String detail(Exception e) {
-        String m = e.getMessage();
-        String s = e.getClass().getSimpleName() + (m == null ? "" : ": " + m.replace('\n',' ').replace('\r',' '));
-        return s.length() > 100 ? s.substring(0, 100) : s;
+        String message = e.getMessage();
+        String result = e.getClass().getSimpleName()
+            + (message == null ? "" : ": " + message.replace('\n', ' ').replace('\r', ' '));
+        return result.length() > 140 ? result.substring(0, 140) : result;
     }
 
-    private void run() {
+    @Override
+    public void run() {
         String phase = "INIT";
+        BluetoothSocket local = null;
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) throw new IOException("NO_ADAPTER");
             if (!adapter.isEnabled()) throw new IOException("BT_OFF");
 
+            phase = "GET_DEVICE";
             BluetoothDevice device = adapter.getRemoteDevice(address);
             if (device.getBondState() != BluetoothDevice.BOND_BONDED)
                 throw new IOException("NOT_PAIRED");
 
-            phase = "DISCOVERY";
-            adapter.cancelDiscovery();
             listener.onSppConnecting();
 
-            // Same transport as Serial Bluetooth Terminal: secure RFCOMM SPP.
-            phase = "CONNECT_SECURE_SPP";
-            BluetoothSocket active = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            socket = active;
-            active.connect();
+            // Deliberately mirrors SerialSocket.java: no reflection,
+            // insecure RFCOMM retry, channel probing, or extra handshake.
+            phase = "CREATE_SECURE_SPP";
+            local = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            socket = local;
+
+            phase = "SOCKET_CONNECT";
+            local.connect();
 
             connected = true;
             running = true;
             listener.onConnected();
 
-            phase = "READ";
-            InputStream input = active.getInputStream();
+            phase = "STREAM_READ";
+            InputStream input = local.getInputStream();
             byte[] buffer = new byte[1024];
             while (running) {
                 int count = input.read(buffer);
-                if (count < 0) throw new IOException("remote stream closed");
-                if (count == 0) continue;
+                if (count < 0) throw new IOException("REMOTE_CLOSED");
                 for (int i = 0; i < count; i++) {
                     int ch = buffer[i] & 0xff;
                     if (ch == 10 || ch == 13) {
@@ -94,19 +102,11 @@ public final class BluetoothSPP {
             }
         } catch (Exception e) {
             String message = phase + " | " + detail(e);
-            String lower = message.toLowerCase();
-            String code;
-            if (lower.contains("securityexception") || lower.contains("permission")) code = "PERMISSION";
-            else if (lower.contains("no_adapter")) code = "NO_ADAPTER";
-            else if (lower.contains("bt_off")) code = "BT_OFF";
-            else if (lower.contains("not_paired")) code = "NOT_PAIRED";
-            else if (lower.contains("timeout") || lower.contains("timed out") || lower.contains("read failed")) code = "SPP_TIMEOUT";
-            else if (lower.contains("auth") || lower.contains("bond")) code = "AUTH";
-            else if (lower.contains("refused")) code = "REFUSED";
-            else if (lower.contains("socket") || lower.contains("rfcomm") || lower.contains("ioexception")) code = "SOCKET";
-            else code = "UNKNOWN";
-            if (!connected) listener.onConnectError(code + " | " + message);
-            else if (running) listener.onDisconnected(code + " | " + message);
+            if (!connected) {
+                listener.onConnectError(message);
+            } else if (running) {
+                listener.onDisconnected(message);
+            }
         } finally {
             running = false;
             connected = false;
@@ -116,7 +116,8 @@ public final class BluetoothSPP {
 
     public synchronized void write(String command) throws IOException {
         BluetoothSocket current = socket;
-        if (!connected || current == null) throw new IOException("not connected");
+        if (!connected || current == null || !current.isConnected())
+            throw new IOException("NOT_CONNECTED");
         OutputStream output = current.getOutputStream();
         output.write((command + "\r\n").getBytes(StandardCharsets.UTF_8));
         output.flush();
@@ -125,7 +126,6 @@ public final class BluetoothSPP {
     public synchronized void close() {
         running = false;
         closeSocket();
-        executor.shutdownNow();
     }
 
     private synchronized void closeSocket() {
