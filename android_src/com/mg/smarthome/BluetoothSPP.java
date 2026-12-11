@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -72,20 +73,40 @@ public final class BluetoothSPP {
             adapter.cancelDiscovery();
             listener.onSppConnecting();
 
-            BluetoothSocket active;
-            String secureError;
+            BluetoothSocket active = null;
+            String secureError = "not tried";
+            String insecureError = "not tried";
+            String channelError = "not tried";
             phase = "CONNECT_SECURE";
             try {
                 active = openSocket(device, true);
             } catch (Exception secureFailure) {
                 secureError = detail(secureFailure);
                 closeSocket();
+            }
+            if (active == null) {
                 phase = "CONNECT_INSECURE";
                 try {
+                    adapter.cancelDiscovery();
                     active = openSocket(device, false);
                 } catch (Exception insecureFailure) {
+                    insecureError = detail(insecureFailure);
                     closeSocket();
-                    throw new IOException("SECURE{" + secureError + "} INSECURE{" + detail(insecureFailure) + "}");
+                }
+            }
+            if (active == null) {
+                phase = "CONNECT_CHANNEL_1";
+                try {
+                    adapter.cancelDiscovery();
+                    Method m = device.getClass().getMethod("createRfcommSocket", int.class);
+                    BluetoothSocket fallback = (BluetoothSocket) m.invoke(device, 1);
+                    socket = fallback;
+                    fallback.connect();
+                    active = fallback;
+                } catch (Exception channelFailure) {
+                    channelError = detail(channelFailure);
+                    closeSocket();
+                    throw new IOException("S=" + secureError + "; I=" + insecureError + "; C1=" + channelError);
                 }
             }
 
