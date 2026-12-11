@@ -2,7 +2,6 @@ from kivy.app import App
 from kivy.lang import Builder
 from kivy.clock import Clock
 from kivy.utils import platform
-import threading
 
 
 KV = """
@@ -88,16 +87,22 @@ class MGSmartHome(App):
             field = self.root.ids.info
             current = field.text or ""
             field.text = (current + "\n" + text).strip()[-12000:]
-            field.cursor = (0, len(field.text))
+            lines = field.text.split("\n")
+            field.cursor = (len(lines[-1]), len(lines) - 1)
         Clock.schedule_once(append_log, 0)
 
     def clear_log(self):
         self.root.ids.info.text = ""
         self.set_info("Diagnostic log cleared.")
 
-    def show_error(self, code):
-        # Never truncate native exception messages or stack traces.
-        self.set_info("ERROR: " + str(code).strip())
+    def show_error(self, error):
+        # Preserve Python/Java exception text and traceback for diagnosis.
+        import traceback
+        if isinstance(error, BaseException):
+            detail = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+        else:
+            detail = str(error)
+        self.set_info("ERROR:\\n" + detail.strip())
 
     def set_status(self, msg):
         # Bluetooth callbacks arrive from a native Java worker thread.
@@ -107,41 +112,9 @@ class MGSmartHome(App):
     def permissions(self, *_):
         try:
             from android.permissions import request_permissions, Permission
-            request_permissions([Permission.BLUETOOTH_CONNECT, Permission.RECORD_AUDIO])
+            request_permissions([Permission.BLUETOOTH_CONNECT])
         except Exception as e:
-            self.show_error("PERMISSION")
-
-    def refresh_devices(self):
-        if platform != "android":
-            self.set_info("Run this feature in the Android APK.")
-            return
-        try:
-            from android.permissions import check_permission, request_permissions, Permission
-            if not check_permission(Permission.BLUETOOTH_CONNECT):
-                request_permissions([Permission.BLUETOOTH_CONNECT])
-                self.set_info("Allow Bluetooth permission, then press REFRESH again.")
-                return
-            from jnius import autoclass
-            adapter = autoclass("android.bluetooth.BluetoothAdapter").getDefaultAdapter()
-            if adapter is None or not adapter.isEnabled():
-                self.show_error("BT_OFF")
-                return
-            it = adapter.getBondedDevices().iterator()
-            values, self.devices = [], {}
-            while it.hasNext():
-                d = it.next()
-                label = str(d.getName()) + " (" + str(d.getAddress()) + ")"
-                values.append(label)
-                self.devices[label] = str(d.getAddress())
-            self.root.ids.device.values = values
-            if values:
-                self.root.ids.device.text = values[0]
-                self.set_info("Select your paired HC-05.")
-            else:
-                self.root.ids.device.text = "No paired devices"
-                self.set_info("Pair HC-05 in Android Bluetooth settings first.")
-        except Exception as e:
-            self.show_error("PERMISSION" if "permission" in str(e).lower() or "security" in str(e).lower() else "UNKNOWN")
+            self.show_error(e)
 
     def connect_device(self):
         if self.connecting:
@@ -171,7 +144,11 @@ class MGSmartHome(App):
                     app.connecting = False
                     app.connected = True
                     app.set_status("Bluetooth: Connected")
-                    app.set_info("Serial link ready. Send/receive enabled.")
+                    app.set_info("Serial link ready. Checking lamp status...")
+                    try:
+                        app.bt.write("STATUS")
+                    except Exception as error:
+                        app.show_error(error)
 
                 @java_method("()V")
                 def onPairingRequired(self):
@@ -216,7 +193,7 @@ class MGSmartHome(App):
             self.connecting = False
             self.bt = None
             self.set_status("Bluetooth: Not connected")
-            self.show_error("PERMISSION" if "permission" in str(e).lower() or "security" in str(e).lower() else "UNKNOWN")
+            self.show_error(e)
 
     def send(self, command):
         if not self.connected or self.bt is None:
@@ -226,13 +203,18 @@ class MGSmartHome(App):
             self.bt.write(str(command))
             self.set_info("Sent: " + str(command))
         except Exception as e:
-            self.show_error("SEND")
+            self.show_error(e)
 
     def voice(self):
         if platform != "android":
             self.set_info("Voice is available in the Android APK.")
             return
         try:
+            from android.permissions import check_permission, request_permissions, Permission
+            if not check_permission(Permission.RECORD_AUDIO):
+                request_permissions([Permission.RECORD_AUDIO])
+                self.set_info("Allow microphone permission, then press VOICE CONTROL again.")
+                return
             from jnius import autoclass, PythonJavaClass, java_method
             from android.runnable import run_on_ui_thread
             activity = autoclass("org.kivy.android.PythonActivity").mActivity
@@ -257,7 +239,7 @@ class MGSmartHome(App):
                 @java_method("()V")
                 def onEndOfSpeech(self): pass
                 @java_method("(I)V")
-                def onError(self, e): app.show_error("VOICE")
+                def onError(self, e): app.show_error("Speech recognition error code: " + str(e))
                 @java_method("(Landroid/os/Bundle;)V")
                 def onResults(self, bundle):
                     try:
@@ -286,7 +268,7 @@ class MGSmartHome(App):
                 self.recognizer.startListening(intent)
             start()
         except Exception as e:
-            self.show_error("VOICE")
+            self.show_error(e)
 
     def on_pause(self):
         # Match SerialService.detach(): keep the RFCOMM socket alive and queue events.
