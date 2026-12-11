@@ -129,9 +129,9 @@ class MGSmartHome(App):
             return
         try:
             from android.permissions import check_permission, request_permissions, Permission
-            if not check_permission(Permission.BLUETOOTH_SCAN) or not check_permission(Permission.BLUETOOTH_CONNECT):
-                request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT])
-                self.set_info("Allow Nearby devices permission, then press CONNECT again.")
+            if not check_permission(Permission.BLUETOOTH_CONNECT):
+                request_permissions([Permission.BLUETOOTH_CONNECT])
+                self.set_info("Allow Bluetooth permission, then press CONNECT again.")
                 return
             # Connect directly to the configured HC-05 MAC address.
             address = self.MODULE_MAC
