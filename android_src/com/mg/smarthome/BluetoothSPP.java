@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -174,9 +176,18 @@ public final class BluetoothSPP implements Runnable {
     }
 
     private String detail(Exception e) {
-        String m = e.getMessage();
-        String value = e.getClass().getSimpleName() + (m == null ? "" : ": " + m);
-        value = value.replace('\n', ' ').replace('\r', ' ');
-        return value.length() > 150 ? value.substring(0, 150) : value;
+        // Preserve the complete exception and stack trace in the on-screen log.
+        StringWriter trace = new StringWriter();
+        e.printStackTrace(new PrintWriter(trace));
+        StringBuilder causes = new StringBuilder(trace.toString());
+        Throwable cause = e.getCause();
+        while (cause != null) {
+            causes.append("\nCaused by: ")
+                .append(cause.getClass().getName())
+                .append(": ")
+                .append(cause.getMessage());
+            cause = cause.getCause();
+        }
+        return causes.toString();
     }
 }
