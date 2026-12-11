@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -164,7 +163,21 @@ public final class BluetoothSPP implements Runnable {
         }
     }
 
-    private void consume(byte[] bytes, int count) {\n        for (int i = 0; i < count; i++) {\n            int ch = bytes[i] & 0xff;\n            if (ch == 10 || ch == 13) {\n                if (receiveLine.length() > 0) {\n                    postEvent(5, receiveLine.toString());\n                    receiveLine.setLength(0);\n                }\n            } else if (receiveLine.length() < 2048) {\n                receiveLine.append((char) ch);\n            }\n        }\n    }\n\n    /** SerialService.write(): send raw bytes, without an application-level protocol. */
+    private void consume(byte[] bytes, int count) {
+        for (int i = 0; i < count; i++) {
+            int ch = bytes[i] & 0xff;
+            if (ch == 10 || ch == 13) {
+                if (receiveLine.length() > 0) {
+                    postEvent(5, receiveLine.toString());
+                    receiveLine.setLength(0);
+                }
+            } else if (receiveLine.length() < 2048) {
+                receiveLine.append((char) ch);
+            }
+        }
+    }
+
+    /** SerialService.write(): send raw bytes, without an application-level protocol. */
     public void write(String command) throws IOException {
         OutputStream stream;
         synchronized (this) {
@@ -238,11 +251,7 @@ public final class BluetoothSPP implements Runnable {
                 case 1: listener.onSppConnecting(); break;
                 case 2: listener.onConnected(); break;
                 case 3: listener.onConnectError(e.value); break;
-                case 5:
-                    // Keep the existing Python callback contract: complete CR/LF lines.
-                    String[] lines = e.value.split("\\r?\\n");
-                    for (String line : lines) if (!line.isEmpty()) listener.onLine(line);
-                    break;
+                case 5: listener.onLine(e.value); break;
                 case 6: listener.onDisconnected(e.value); break;
             }
         } catch (Exception ignored) {}
