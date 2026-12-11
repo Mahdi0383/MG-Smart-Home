@@ -87,7 +87,7 @@ class MGSmartHome(App):
         def append_log(_dt):
             field = self.root.ids.info
             current = field.text or ""
-            field.text = (current + "\\n" + text).strip()[-12000:]
+            field.text = (current + "\n" + text).strip()[-12000:]
             field.cursor = (0, len(field.text))
         Clock.schedule_once(append_log, 0)
 
