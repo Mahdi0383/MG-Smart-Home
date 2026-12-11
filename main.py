@@ -271,19 +271,9 @@ class MGSmartHome(App):
             self.show_error(e)
 
     def on_pause(self):
-        # Match SerialService.detach(): keep the RFCOMM socket alive and queue events.
-        try:
-            if self.bt: self.bt.detach()
-        except Exception: pass
+        # Keep the Bluetooth listener attached while Android backgrounds the app.
+        # This prevents missed disconnect events and stale "connected" UI state.
         return True
-
-    def on_resume(self):
-        # Match SerialService.attach(): restore the UI listener and replay queued events.
-        try:
-            if self.bt and self.bt_listener:
-                self.bt.attach(self.bt_listener)
-        except Exception:
-            pass
 
     def on_stop(self):
         self.connected = False
