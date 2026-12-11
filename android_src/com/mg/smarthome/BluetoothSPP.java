@@ -9,6 +9,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class BluetoothSPP {
     private static final UUID SPP_UUID =
@@ -21,6 +23,7 @@ public final class BluetoothSPP {
     private volatile boolean connected;
     private final StringBuilder line = new StringBuilder();
     private volatile String stage = "PAIRING";
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public BluetoothSPP(Context context, String address, BluetoothSPPListener listener) {
         this.context = context.getApplicationContext();
@@ -29,9 +32,8 @@ public final class BluetoothSPP {
     }
 
     public void start() {
-        Thread worker = new Thread(this::connectAndRead, "MG-Bluetooth-SPP");
-        worker.setDaemon(true);
-        worker.start();
+        // Match Serial Bluetooth Terminal's single-thread executor approach.
+        executor.submit(this::connectAndRead);
     }
 
     private String errorCode(Throwable error) {
