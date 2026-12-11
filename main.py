@@ -183,7 +183,7 @@ class MGSmartHome(App):
 
             self.bt_listener = BluetoothEvents()
             BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP")
-            self.bt = BluetoothSPP(activity, address, self.bt_listener)
+            self.bt = BluetoothSPP(activity.getApplicationContext(), address, self.bt_listener)
             self.connecting = True
             self.set_status("Bluetooth: Connecting...")
             self.set_info("Connecting using native Android SPP...")
