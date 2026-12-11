@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +21,7 @@ import java.util.concurrent.Executors;
  * wrappers: create secure SPP socket -> connect -> read/write raw bytes.
  */
 public final class BluetoothSPP implements Runnable {
+    private static final String TAG = "MG-SMART-HOME-SPP";
     private static final UUID BLUETOOTH_SPP =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
@@ -50,10 +52,29 @@ public final class BluetoothSPP implements Runnable {
     }
 
     @Override public void run() {
+        String stage = "PREFLIGHT";
         try {
-            // Keep the upstream SerialSocket sequence exactly: create SPP socket, connect.
+            // Match Serial Bluetooth Terminal's bonded Classic-device selection.
+            android.bluetooth.BluetoothAdapter adapter =
+                android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null) throw new IOException("NO_ADAPTER");
+            if (!adapter.isEnabled()) throw new IOException("BT_OFF");
+            if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE)
+                throw new IOException("NOT_CLASSIC_DEVICE");
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED)
+                throw new IOException("NOT_PAIRED");
+            Log.i(TAG, "Preflight OK; name=" + device.getName()
+                + " address=" + device.getAddress()
+                + " bond=" + device.getBondState()
+                + " type=" + device.getType());
+
+            // Same secure RFCOMM SPP socket method used by Serial Bluetooth Terminal.
+            stage = "CREATE_SPP_SOCKET";
             socket = device.createRfcommSocketToServiceRecord(BLUETOOTH_SPP);
+            stage = "RFCOMM_CONNECT";
+            Log.i(TAG, "Calling BluetoothSocket.connect()");
             socket.connect();
+            Log.i(TAG, "RFCOMM connected successfully");
             connected = true;
             post(() -> {
                 BluetoothSPPListener l = listener;
@@ -61,7 +82,8 @@ public final class BluetoothSPP implements Runnable {
             });
         } catch (Exception e) {
             connected = false;
-            final String message = "CONNECT | " + detail(e);
+            Log.e(TAG, "Connection failed at " + stage, e);
+            final String message = stage + " | " + detail(e);
             closeSocket();
             post(() -> {
                 BluetoothSPPListener l = listener;
