@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,7 +44,34 @@ public final class BluetoothSPP {
         executor.submit(this::run);
     }
 
-    private String detail(Exception e) {
+    private Exception rootCause(Exception e) {
+        Exception current = e;
+        while (true) {
+            if (current instanceof InvocationTargetException && ((InvocationTargetException) current).getTargetException() instanceof Exception) {
+                current = (Exception) ((InvocationTargetException) current).getTargetException();
+                continue;
+            }
+            if (current.getCause() instanceof Exception && current.getCause() != current) {
+                current = (Exception) current.getCause();
+                continue;
+            }
+            return current;
+        }
+    }
+
+    private String failureCode(Exception error) {
+        Exception e = rootCause(error);
+        String m = e.getMessage();
+        String lower = m == null ? "" : m.toLowerCase();
+        if (lower.contains("read failed") || lower.contains("socket might closed")) return "READ_FAILED";
+        if (lower.contains("timeout") || lower.contains("timed out")) return "TIMEOUT";
+        if (lower.contains("permission") || e.getClass().getSimpleName().contains("Security")) return "PERMISSION";
+        if (lower.contains("refused")) return "REFUSED";
+        return e.getClass().getSimpleName().toUpperCase();
+    }
+
+    private String detail(Exception error) {
+        Exception e = rootCause(error);
         String m = e.getMessage();
         String s = e.getClass().getSimpleName() + (m == null ? "" : ": " + m.replace('\n',' ').replace('\r',' '));
         return s.length() > 100 ? s.substring(0, 100) : s;
@@ -106,7 +134,9 @@ public final class BluetoothSPP {
                 } catch (Exception channelFailure) {
                     channelError = detail(channelFailure);
                     closeSocket();
-                    throw new IOException("S=" + secureError + "; I=" + insecureError + "; C1=" + channelError);
+                    throw new IOException("SPP_ALL_FAILED S=" + failureCode(new IOException(secureError))
+                        + " I=" + failureCode(new IOException(insecureError))
+                        + " C1=" + failureCode(channelFailure));
                 }
             }
 
