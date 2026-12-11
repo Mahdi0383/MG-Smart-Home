@@ -41,9 +41,29 @@ BoxLayout:
     Label:
         id: lamp
         text: "Lamp status: Unknown"
-    Label:
+    BoxLayout:
+        size_hint_y: None
+        height: "38dp"
+        Label:
+            text: "DIAGNOSTICS"
+            bold: True
+            font_size: "13sp"
+        Button:
+            text: "CLEAR LOG"
+            size_hint_x: None
+            width: "100dp"
+            on_release: app.clear_log()
+    TextInput:
         id: info
         text: "Pair HC-05 in Android Bluetooth settings first."
+        readonly: True
+        multiline: True
+        font_size: "10sp"
+        size_hint_y: 0.34
+        background_color: 0.08, 0.08, 0.08, 1
+        foreground_color: 0.85, 0.95, 0.85, 1
+        cursor_blink: False
+        padding: ["6dp", "6dp"]
 """
 
 class MGSmartHome(App):
@@ -62,19 +82,22 @@ class MGSmartHome(App):
         return Builder.load_string(KV)
 
     def set_info(self, msg):
-        # Short diagnostic labels fit on every phone screen.
+        # Append every diagnostic event so earlier connection stages are retained.
         text = str(msg)
-        Clock.schedule_once(lambda dt, value=text: setattr(self.root.ids.info, "text", value), 0)
+        def append_log(_dt):
+            field = self.root.ids.info
+            current = field.text or ""
+            field.text = (current + "\\n" + text).strip()[-12000:]
+            field.cursor = (0, len(field.text))
+        Clock.schedule_once(append_log, 0)
+
+    def clear_log(self):
+        self.root.ids.info.text = ""
+        self.set_info("Diagnostic log cleared.")
 
     def show_error(self, code):
-        allowed = {"PERMISSION", "BT_OFF", "NO_ADAPTER", "NOT_PAIRED",
-                   "TIMEOUT", "SPP_TIMEOUT", "AUTH", "PAIRING", "PAIR_TIMEOUT", "PAIR_FAILED", "BUSY", "REFUSED", "SOCKET",
-                   "SEND", "VOICE", "UNKNOWN"}
-        value = str(code).strip()
-        # Preserve the short native Android exception detail for diagnosis.
-        if len(value) > 115:
-            value = value[:115]
-        self.set_info("ERROR: " + value)
+        # Never truncate native exception messages or stack traces.
+        self.set_info("ERROR: " + str(code).strip())
 
     def set_status(self, msg):
         # Bluetooth callbacks arrive from a native Java worker thread.
