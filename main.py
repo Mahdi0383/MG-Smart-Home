@@ -265,8 +265,24 @@ class MGSmartHome(App):
         except Exception as e:
             self.show_error("VOICE")
 
+    def on_pause(self):
+        # Match SerialService.detach(): keep the RFCOMM socket alive and queue events.
+        try:
+            if self.bt: self.bt.detach()
+        except Exception: pass
+        return True
+
+    def on_resume(self):
+        # Match SerialService.attach(): restore the UI listener and replay queued events.
+        try:
+            if self.bt and self.bt_listener:
+                self.bt.attach(self.bt_listener)
+        except Exception:
+            pass
+
     def on_stop(self):
         self.connected = False
+        self.connecting = False
         try:
             if self.bt: self.bt.close()
             if self.recognizer: self.recognizer.destroy()
