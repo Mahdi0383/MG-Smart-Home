@@ -8,8 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.lang.reflect.Method;
-import java.lang.reflect.InvocationTargetException;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,46 +42,10 @@ public final class BluetoothSPP {
         executor.submit(this::run);
     }
 
-    private Exception rootCause(Exception e) {
-        Exception current = e;
-        while (true) {
-            if (current instanceof InvocationTargetException && ((InvocationTargetException) current).getTargetException() instanceof Exception) {
-                current = (Exception) ((InvocationTargetException) current).getTargetException();
-                continue;
-            }
-            if (current.getCause() instanceof Exception && current.getCause() != current) {
-                current = (Exception) current.getCause();
-                continue;
-            }
-            return current;
-        }
-    }
-
-    private String failureCode(Exception error) {
-        Exception e = rootCause(error);
-        String m = e.getMessage();
-        String lower = m == null ? "" : m.toLowerCase();
-        if (lower.contains("read failed") || lower.contains("socket might closed")) return "READ_FAILED";
-        if (lower.contains("timeout") || lower.contains("timed out")) return "TIMEOUT";
-        if (lower.contains("permission") || e.getClass().getSimpleName().contains("Security")) return "PERMISSION";
-        if (lower.contains("refused")) return "REFUSED";
-        return e.getClass().getSimpleName().toUpperCase();
-    }
-
-    private String detail(Exception error) {
-        Exception e = rootCause(error);
+    private String detail(Exception e) {
         String m = e.getMessage();
         String s = e.getClass().getSimpleName() + (m == null ? "" : ": " + m.replace('\n',' ').replace('\r',' '));
         return s.length() > 100 ? s.substring(0, 100) : s;
-    }
-
-    private BluetoothSocket openSocket(BluetoothDevice device, boolean secure) throws IOException {
-        BluetoothSocket candidate = secure
-            ? device.createRfcommSocketToServiceRecord(SPP_UUID)
-            : device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-        socket = candidate;
-        candidate.connect();
-        return candidate;
     }
 
     private void run() {
@@ -101,44 +63,11 @@ public final class BluetoothSPP {
             adapter.cancelDiscovery();
             listener.onSppConnecting();
 
-            BluetoothSocket active = null;
-            String secureError = "not tried";
-            String insecureError = "not tried";
-            String channelError = "not tried";
-            phase = "CONNECT_SECURE";
-            try {
-                active = openSocket(device, true);
-            } catch (Exception secureFailure) {
-                secureError = detail(secureFailure);
-                closeSocket();
-            }
-            if (active == null) {
-                phase = "CONNECT_INSECURE";
-                try {
-                    adapter.cancelDiscovery();
-                    active = openSocket(device, false);
-                } catch (Exception insecureFailure) {
-                    insecureError = detail(insecureFailure);
-                    closeSocket();
-                }
-            }
-            if (active == null) {
-                phase = "CONNECT_CHANNEL_1";
-                try {
-                    adapter.cancelDiscovery();
-                    Method m = device.getClass().getMethod("createRfcommSocket", int.class);
-                    BluetoothSocket fallback = (BluetoothSocket) m.invoke(device, 1);
-                    socket = fallback;
-                    fallback.connect();
-                    active = fallback;
-                } catch (Exception channelFailure) {
-                    channelError = detail(channelFailure);
-                    closeSocket();
-                    throw new IOException("SPP_ALL_FAILED S=" + failureCode(new IOException(secureError))
-                        + " I=" + failureCode(new IOException(insecureError))
-                        + " C1=" + failureCode(channelFailure));
-                }
-            }
+            // Same transport as Serial Bluetooth Terminal: secure RFCOMM SPP.
+            phase = "CONNECT_SECURE_SPP";
+            BluetoothSocket active = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            socket = active;
+            active.connect();
 
             connected = true;
             running = true;
