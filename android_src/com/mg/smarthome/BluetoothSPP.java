@@ -116,8 +116,13 @@ public final class BluetoothSPP {
         } catch (Exception e) {
             String code = errorCode(e);
             if ("TIMEOUT".equals(code) && "SPP".equals(stage)) code = "SPP_TIMEOUT";
-            if (!connected) listener.onConnectError(code);
-            else if (running) listener.onDisconnected(code);
+            String detail = e.getClass().getSimpleName();
+            if (e.getMessage() != null && !e.getMessage().isEmpty())
+                detail += ": " + e.getMessage().replace('\n', ' ').replace('\r', ' ');
+            if (detail.length() > 90) detail = detail.substring(0, 90);
+            String diagnostic = code + " | " + detail;
+            if (!connected) listener.onConnectError(diagnostic);
+            else if (running) listener.onDisconnected(diagnostic);
         } finally {
             running = false;
             connected = false;
