@@ -70,9 +70,10 @@ class MGSmartHome(App):
         allowed = {"PERMISSION", "BT_OFF", "NO_ADAPTER", "NOT_PAIRED",
                    "TIMEOUT", "SPP_TIMEOUT", "AUTH", "PAIRING", "PAIR_TIMEOUT", "PAIR_FAILED", "BUSY", "REFUSED", "SOCKET",
                    "SEND", "VOICE", "UNKNOWN"}
-        value = str(code).upper()
-        if value not in allowed:
-            value = "UNKNOWN"
+        value = str(code).strip()
+        # Preserve the short native Android exception detail for diagnosis.
+        if len(value) > 115:
+            value = value[:115]
         self.set_info("ERROR: " + value)
 
     def set_status(self, msg):
