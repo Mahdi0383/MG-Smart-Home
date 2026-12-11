@@ -41,6 +41,8 @@ jobs:
           mkdir -p assets
           base64 -d assets/Vazirmatn-Regular.ttf.b64 > assets/Vazirmatn-Regular.ttf
           test -s assets/Vazirmatn-Regular.ttf
+      - name: Validate Python source
+        run: python -m py_compile main.py
       - name: Build debug APK
         run: |
           export JAVA_HOME="${JAVA_HOME_17_X64}"
