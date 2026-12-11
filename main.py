@@ -17,15 +17,10 @@ BoxLayout:
     Label:
         id: status
         text: "Bluetooth: Not connected"
-    Spinner:
-        id: device
-        text: "Select paired HC-05"
-        values: []
+    Label:
+        text: "Target HC-05: FB:B9:60:54:BB:AC"
         size_hint_y: None
-        height: "48dp"
-    Button:
-        text: "REFRESH PAIRED DEVICES"
-        on_release: app.refresh_devices()
+        height: "40dp"
     Button:
         text: "CONNECT"
         on_release: app.connect_device()
@@ -52,6 +47,8 @@ BoxLayout:
 """
 
 class MGSmartHome(App):
+    MODULE_MAC = "FB:B9:60:54:BB:AC"
+
     def build(self):
         # Keep startup independent from optional font and RTL packages.
         self.devices = {}
@@ -135,10 +132,8 @@ class MGSmartHome(App):
                 request_permissions([Permission.BLUETOOTH_SCAN, Permission.BLUETOOTH_CONNECT])
                 self.set_info("Allow Nearby devices permission, then press CONNECT again.")
                 return
-            address = self.devices.get(self.root.ids.device.text)
-            if not address:
-                self.show_error("NOT_PAIRED")
-                return
+            # Connect directly to the configured HC-05 MAC address.
+            address = self.MODULE_MAC
             from jnius import autoclass, PythonJavaClass, java_method
             activity = autoclass("org.kivy.android.PythonActivity").mActivity
             app = self
