@@ -3,139 +3,247 @@ package com.mg.smarthome;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * MG adapter for Kai Morich Simple Bluetooth Terminal's SerialSocket flow.
- * Secure RFCOMM SPP -> asynchronous socket.connect() -> raw stream read/write.
- * Python/Kivy UI and the Arduino command format remain unchanged.
+ * MG's complete serial lifecycle adapter, following Kai Morich's
+ * SerialSocket -> SerialService -> UI listener pattern:
+ * asynchronous RFCOMM connect, raw byte streams, main-thread callbacks,
+ * attach/detach event buffering, explicit disconnect and ACL disconnect handling.
  */
 public final class BluetoothSPP implements Runnable {
-    private static final UUID BLUETOOTH_SPP =
+    private static final UUID SPP_UUID =
         UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     private final Context context;
+    private final BluetoothDevice device;
     private final String address;
-    private final BluetoothSPPListener listener;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Object lock = new Object();
+    private final ArrayDeque<Event> pending = new ArrayDeque<>();
 
-    private volatile BluetoothSocket socket;
+    private BluetoothSPPListener listener;
+    private BluetoothSocket socket;
+    private InputStream input;
+    private OutputStream output;
+    private ExecutorService executor;
+    private volatile boolean connecting;
     private volatile boolean connected;
-    private volatile boolean started;
-    private final StringBuilder line = new StringBuilder();
+    private volatile boolean closing;
+    private boolean receiverRegistered;
 
-    public BluetoothSPP(Context context, String address, BluetoothSPPListener listener) {
-        if (context == null || context instanceof android.app.Activity)
-            throw new IllegalArgumentException("expected application context");
-        this.context = context;
-        this.address = address;
-        this.listener = listener;
+    private static final class Event {
+        final int type;
+        final String value;
+        Event(int type, String value) { this.type = type; this.value = value; }
     }
 
-    /** Same asynchronous single-thread connection model as SerialSocket.connect(). */
-    public synchronized void start() {
-        if (started) return;
-        started = true;
-        try {
-            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter == null) throw new IOException("NO_ADAPTER");
-            BluetoothDevice device = adapter.getRemoteDevice(address);
-            if (device.getBondState() != BluetoothDevice.BOND_BONDED)
-                throw new IOException("NOT_PAIRED");
-            listener.onSppConnecting();
-            executor.submit(this);
-        } catch (Exception e) {
-            listener.onConnectError("DEVICE | " + detail(e));
+    private final BroadcastReceiver disconnectReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent intent) {
+            if (!BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(intent.getAction())) return;
+            BluetoothDevice gone = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (gone != null && address.equalsIgnoreCase(gone.getAddress()))
+                handleIoFailure("REMOTE_DISCONNECTED");
+        }
+    };
+
+    public BluetoothSPP(Context suppliedContext, String address, BluetoothSPPListener listener) {
+        if (suppliedContext == null) throw new IllegalArgumentException("context is null");
+        this.context = suppliedContext.getApplicationContext();
+        this.address = address;
+        this.listener = listener;
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) throw new IllegalStateException("NO_ADAPTER");
+        this.device = adapter.getRemoteDevice(address);
+    }
+
+    /** SerialService.attach(): bind the UI listener and replay queued lifecycle/data events. */
+    public void attach(BluetoothSPPListener newListener) {
+        if (Looper.myLooper() != Looper.getMainLooper())
+            throw new IllegalStateException("attach must run on main thread");
+        synchronized (lock) {
+            listener = newListener;
+            while (!pending.isEmpty()) dispatchLocked(pending.removeFirst());
         }
     }
 
-    private String detail(Exception e) {
-        String message = e.getMessage();
-        String value = e.getClass().getSimpleName()
-            + (message == null ? "" : ": " + message.replace('\n', ' ').replace('\r', ' '));
-        return value.length() > 140 ? value.substring(0, 140) : value;
+    /** SerialService.detach(): retain the socket and buffer events while UI is away. */
+    public void detach() {
+        if (Looper.myLooper() != Looper.getMainLooper())
+            throw new IllegalStateException("detach must run on main thread");
+        synchronized (lock) { listener = null; }
     }
 
-    @Override
-    public void run() {
+    public synchronized void start() {
+        if (connecting || connected) return;
+        if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
+            postEvent(3, "NOT_PAIRED");
+            return;
+        }
+        closing = false;
+        connecting = true;
+        registerDisconnectReceiver();
+        postEvent(1, "");
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "MG-SPP-SerialSocket");
+            t.setDaemon(true);
+            return t;
+        });
+        executor.submit(this);
+    }
+
+    private void registerDisconnectReceiver() {
+        if (receiverRegistered) return;
         try {
-            // Exact socket type and UUID used by Kai Morich SerialSocket.
-            socket = BluetoothAdapter.getDefaultAdapter()
-                .getRemoteDevice(address)
-                .createRfcommSocketToServiceRecord(BLUETOOTH_SPP);
-            socket.connect();
-
-            // SerialSocket reports connect success after connect() returns.
-            connected = true;
-            listener.onConnected();
-
+            context.registerReceiver(disconnectReceiver,
+                new IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED));
+            receiverRegistered = true;
         } catch (Exception e) {
-            connected = false;
-            listener.onConnectError("SOCKET_CONNECT | " + detail(e));
-            closeSocket();
+            postEvent(3, "RECEIVER | " + detail(e));
+        }
+    }
+
+    private synchronized void unregisterDisconnectReceiver() {
+        if (!receiverRegistered) return;
+        try { context.unregisterReceiver(disconnectReceiver); }
+        catch (Exception ignored) {}
+        receiverRegistered = false;
+    }
+
+    @Override public void run() {
+        BluetoothSocket candidate = null;
+        try {
+            candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            synchronized (this) { socket = candidate; }
+            candidate.connect();
+            InputStream in = candidate.getInputStream();
+            OutputStream out = candidate.getOutputStream();
+            synchronized (this) {
+                if (closing) throw new IOException("CANCELLED");
+                input = in;
+                output = out;
+                connecting = false;
+                connected = true;
+            }
+            postEvent(2, "");
+        } catch (Exception e) {
+            synchronized (this) { connecting = false; connected = false; }
+            postEvent(3, "CONNECT | " + detail(e));
+            closeTransport();
             return;
         }
 
+        byte[] buffer = new byte[1024];
         try {
-            byte[] buffer = new byte[1024];
-            int len;
-            // Raw RFCOMM bytes, same read loop as the reference implementation.
-            while (connected) {
-                len = socket.getInputStream().read(buffer);
-                if (len < 0) throw new IOException("REMOTE_CLOSED");
-                byte[] data = Arrays.copyOf(buffer, len);
-                consume(data);
+            while (connected && !closing) {
+                int count = input.read(buffer);
+                if (count < 0) throw new IOException("REMOTE_CLOSED");
+                if (count > 0) postEvent(5, new String(Arrays.copyOf(buffer, count), StandardCharsets.UTF_8));
             }
         } catch (Exception e) {
-            if (connected) listener.onDisconnected("STREAM_READ | " + detail(e));
+            if (!closing) handleIoFailure("READ | " + detail(e));
         } finally {
-            connected = false;
-            closeSocket();
+            synchronized (this) { connected = false; connecting = false; }
+            closeTransport();
         }
     }
 
-    private void consume(byte[] data) {
-        for (byte b : data) {
-            int ch = b & 0xff;
-            if (ch == 10 || ch == 13) {
-                if (line.length() > 0) {
-                    listener.onLine(line.toString());
-                    line.setLength(0);
-                }
-            } else if (line.length() < 2048) {
-                line.append((char) ch);
-            }
+    /** SerialService.write(): send raw bytes, without an application-level protocol. */
+    public void write(String command) throws IOException {
+        OutputStream stream;
+        synchronized (this) {
+            if (!connected || output == null) throw new IOException("NOT_CONNECTED");
+            stream = output;
         }
+        stream.write((command + "\r\n").getBytes(StandardCharsets.UTF_8));
+        stream.flush();
     }
 
-    /** Direct byte-stream write; CRLF matches the current Arduino readStringUntil/trim. */
-    public synchronized void write(String command) throws IOException {
-        if (!connected || socket == null)
-            throw new IOException("NOT_CONNECTED");
-        OutputStream output = socket.getOutputStream();
-        output.write((command + "\r\n").getBytes(StandardCharsets.UTF_8));
+    public void close() {
+        closing = true;
+        synchronized (this) { connected = false; connecting = false; }
+        closeTransport();
+        ExecutorService old;
+        synchronized (this) { old = executor; executor = null; }
+        if (old != null) old.shutdownNow();
+        unregisterDisconnectReceiver();
+        postEvent(6, "");
     }
 
-    public synchronized void close() {
-        connected = false;
-        closeSocket();
-        executor.shutdownNow();
+    private void handleIoFailure(String reason) {
+        if (closing) return;
+        closing = true;
+        synchronized (this) { connected = false; connecting = false; }
+        postEvent(6, reason);
+        closeTransport();
+        unregisterDisconnectReceiver();
     }
 
-    private synchronized void closeSocket() {
-        BluetoothSocket current = socket;
+    private synchronized void closeTransport() {
+        try { if (input != null) input.close(); } catch (Exception ignored) {}
+        try { if (output != null) output.close(); } catch (Exception ignored) {}
+        try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        input = null;
+        output = null;
         socket = null;
-        if (current != null) {
-            try { current.close(); } catch (Exception ignored) {}
-        }
+    }
+
+    private String detail(Exception e) {
+        String m = e.getMessage();
+        String s = e.getClass().getSimpleName() + (m == null ? "" : ": " + m);
+        s = s.replace('\n', ' ').replace('\r', ' ');
+        return s.length() > 150 ? s.substring(0, 150) : s;
+    }
+
+    private void postEvent(int type, String value) {
+        main.post(() -> {
+            synchronized (lock) {
+                if (listener == null) {
+                    // Coalesce serial input to avoid an unbounded queue while UI is detached.
+                    if (type == 5 && !pending.isEmpty() && pending.peekLast().type == 5) {
+                        Event old = pending.removeLast();
+                        String merged = old.value + value;
+                        pending.addLast(new Event(5, merged.length() > 8192 ? merged.substring(merged.length()-8192) : merged));
+                    } else {
+                        if (pending.size() >= 128) pending.removeFirst();
+                        pending.addLast(new Event(type, value));
+                    }
+                } else {
+                    dispatchLocked(new Event(type, value));
+                }
+            }
+        });
+    }
+
+    private void dispatchLocked(Event e) {
+        if (listener == null) return;
+        try {
+            switch (e.type) {
+                case 1: listener.onSppConnecting(); break;
+                case 2: listener.onConnected(); break;
+                case 3: listener.onConnectError(e.value); break;
+                case 5:
+                    // Keep the existing Python callback contract: complete CR/LF lines.
+                    String[] lines = e.value.split("\\r?\\n");
+                    for (String line : lines) if (!line.isEmpty()) listener.onLine(line);
+                    break;
+                case 6: listener.onDisconnected(e.value); break;
+            }
+        } catch (Exception ignored) {}
     }
 }
