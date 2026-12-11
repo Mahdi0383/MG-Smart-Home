@@ -68,7 +68,7 @@ class MGSmartHome(App):
 
     def show_error(self, code):
         allowed = {"PERMISSION", "BT_OFF", "NO_ADAPTER", "NOT_PAIRED",
-                   "TIMEOUT", "AUTH", "PAIRING", "PAIR_TIMEOUT", "BUSY", "REFUSED", "SOCKET",
+                   "TIMEOUT", "SPP_TIMEOUT", "AUTH", "PAIRING", "PAIR_TIMEOUT", "PAIR_FAILED", "BUSY", "REFUSED", "SOCKET",
                    "SEND", "VOICE", "UNKNOWN"}
         value = str(code).upper()
         if value not in allowed:
@@ -147,13 +147,17 @@ class MGSmartHome(App):
                     app.connecting = False
                     app.connected = True
                     app.set_status("Bluetooth: Connected")
-                    app.set_info("HC-05 connected successfully.")
-                    app.send("STATUS")
+                    app.set_info("Serial link ready. Send/receive enabled.")
 
                 @java_method("()V")
                 def onPairingRequired(self):
                     app.set_status("Bluetooth: Pairing...")
-                    app.set_info("Android pairing request sent. Accept the PAIR dialog and enter PIN 1234 or 0000 if requested.")
+                    app.set_info("Accept Android PAIR request. PIN may be 1234 or 0000.")
+
+                @java_method("()V")
+                def onSppConnecting(self):
+                    app.set_status("Bluetooth: Opening serial link...")
+                    app.set_info("Paired. Opening Bluetooth Classic SPP serial connection...")
 
                 @java_method("(Ljava/lang/String;)V")
                 def onConnectError(self, message):
