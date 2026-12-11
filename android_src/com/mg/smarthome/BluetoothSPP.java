@@ -20,6 +20,7 @@ public final class BluetoothSPP {
     private volatile boolean running;
     private volatile boolean connected;
     private final StringBuilder line = new StringBuilder();
+    private volatile String stage = "PAIRING";
 
     public BluetoothSPP(Context context, String address, BluetoothSPPListener listener) {
         this.context = context.getApplicationContext();
@@ -43,6 +44,7 @@ public final class BluetoothSPP {
         if (s.contains("securityexception") || s.contains("permission")) return "PERMISSION";
         if (s.contains("no_adapter")) return "NO_ADAPTER";
         if (s.contains("pair_timeout")) return "PAIR_TIMEOUT";
+        if (s.contains("pair_request_failed")) return "PAIR_FAILED";
         if (s.contains("not_paired")) return "NOT_PAIRED";
         if (s.contains("bluetooth is off") || s.contains("disabled") || s.contains("bt_off")) return "BT_OFF";
         if (s.contains("timeout") || s.contains("timed out") ||
@@ -81,6 +83,9 @@ public final class BluetoothSPP {
 
             adapter.cancelDiscovery();
 
+            stage = "SPP";
+            listener.onSppConnecting();
+
             // Match Kai Morich Serial Bluetooth Terminal 1.52 exactly:
             // one secure RFCOMM socket using the standard SPP UUID.
             BluetoothSocket active = device.createRfcommSocketToServiceRecord(SPP_UUID);
@@ -108,6 +113,7 @@ public final class BluetoothSPP {
             }
         } catch (Exception e) {
             String code = errorCode(e);
+            if ("TIMEOUT".equals(code) && "SPP".equals(stage)) code = "SPP_TIMEOUT";
             if (!connected) listener.onConnectError(code);
             else if (running) listener.onDisconnected(code);
         } finally {
