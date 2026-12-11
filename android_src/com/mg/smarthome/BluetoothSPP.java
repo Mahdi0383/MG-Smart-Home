@@ -59,8 +59,9 @@ public final class BluetoothSPP implements Runnable {
                 android.bluetooth.BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) throw new IOException("NO_ADAPTER");
             if (!adapter.isEnabled()) throw new IOException("BT_OFF");
-            if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE)
-                throw new IOException("NOT_CLASSIC_DEVICE");
+            // Do not reject based on getType(): some Android/OEM stacks report
+            // bonded serial modules as LE/unknown even when Classic RFCOMM SPP works.
+            // The SPP UUID + createRfcommSocketToServiceRecord() is the real transport test.
             if (device.getBondState() != BluetoothDevice.BOND_BONDED)
                 throw new IOException("NOT_PAIRED");
             Log.i(TAG, "Preflight OK; name=" + device.getName()
