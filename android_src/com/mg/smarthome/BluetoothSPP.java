@@ -42,6 +42,7 @@ public final class BluetoothSPP {
         String s = all.toString().toLowerCase();
         if (s.contains("securityexception") || s.contains("permission")) return "PERMISSION";
         if (s.contains("no_adapter")) return "NO_ADAPTER";
+        if (s.contains("pair_timeout")) return "PAIR_TIMEOUT";
         if (s.contains("not_paired")) return "NOT_PAIRED";
         if (s.contains("bluetooth is off") || s.contains("disabled") || s.contains("bt_off")) return "BT_OFF";
         if (s.contains("timeout") || s.contains("timed out") ||
@@ -59,8 +60,25 @@ public final class BluetoothSPP {
             if (adapter == null) throw new IOException("NO_ADAPTER");
             if (!adapter.isEnabled()) throw new IOException("BT_OFF");
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            if (device.getBondState() != BluetoothDevice.BOND_BONDED)
-                throw new IOException("NOT_PAIRED");
+
+            // If HC-05 is not paired yet, ask Android to start system pairing.
+            // Android displays its standard pairing confirmation/PIN dialog.
+            if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
+                int state = device.getBondState();
+                if (state != BluetoothDevice.BOND_BONDING) {
+                    boolean requested = device.createBond();
+                    if (!requested) throw new IOException("PAIR_REQUEST_FAILED");
+                }
+                listener.onPairingRequired();
+                long deadline = System.currentTimeMillis() + 60000L;
+                while (System.currentTimeMillis() < deadline) {
+                    if (device.getBondState() == BluetoothDevice.BOND_BONDED) break;
+                    Thread.sleep(500L);
+                }
+                if (device.getBondState() != BluetoothDevice.BOND_BONDED)
+                    throw new IOException("PAIR_TIMEOUT");
+            }
+
             adapter.cancelDiscovery();
 
             // Match Kai Morich Serial Bluetooth Terminal 1.52 exactly:
