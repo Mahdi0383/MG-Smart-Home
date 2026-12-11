@@ -71,13 +71,32 @@ public final class BluetoothSPP implements Runnable {
                 + " bond=" + device.getBondState()
                 + " type=" + device.getType());
 
-            // Same secure RFCOMM SPP socket method used by Serial Bluetooth Terminal.
-            stage = "CREATE_SPP_SOCKET";
+            // First try authenticated/encrypted SPP. Some HC-05/HC-06 firmware
+            // and Android stacks fail during SDP/authentication on this path with
+            // "read failed ... read ret: -1". Retry using Android's insecure SPP
+            // socket (same SPP UUID); this is still RFCOMM serial, not BLE.
+            stage = "CREATE_SECURE_SPP_SOCKET";
             socket = device.createRfcommSocketToServiceRecord(BLUETOOTH_SPP);
-            stage = "RFCOMM_CONNECT";
-            Log.i(TAG, "Calling BluetoothSocket.connect()");
-            socket.connect();
-            Log.i(TAG, "RFCOMM connected successfully");
+            stage = "RFCOMM_SECURE_CONNECT";
+            Exception secureFailure = null;
+            try {
+                Log.i(TAG, "Trying secure RFCOMM SPP");
+                socket.connect();
+            } catch (Exception secureError) {
+                secureFailure = secureError;
+                Log.w(TAG, "Secure SPP failed; retrying insecure RFCOMM SPP", secureError);
+                closeSocket();
+                stage = "CREATE_INSECURE_SPP_SOCKET";
+                socket = device.createInsecureRfcommSocketToServiceRecord(BLUETOOTH_SPP);
+                stage = "RFCOMM_INSECURE_CONNECT";
+                try {
+                    socket.connect();
+                } catch (Exception insecureError) {
+                    insecureError.addSuppressed(secureFailure);
+                    throw insecureError;
+                }
+            }
+            Log.i(TAG, "RFCOMM SPP connected successfully");
             connected = true;
             post(() -> {
                 BluetoothSPPListener l = listener;
