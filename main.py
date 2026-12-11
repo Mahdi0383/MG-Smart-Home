@@ -68,7 +68,7 @@ class MGSmartHome(App):
 
     def show_error(self, code):
         allowed = {"PERMISSION", "BT_OFF", "NO_ADAPTER", "NOT_PAIRED",
-                   "TIMEOUT", "AUTH", "BUSY", "REFUSED", "SOCKET",
+                   "TIMEOUT", "AUTH", "PAIRING", "PAIR_TIMEOUT", "BUSY", "REFUSED", "SOCKET",
                    "SEND", "VOICE", "UNKNOWN"}
         value = str(code).upper()
         if value not in allowed:
@@ -149,6 +149,11 @@ class MGSmartHome(App):
                     app.set_status("Bluetooth: Connected")
                     app.set_info("HC-05 connected successfully.")
                     app.send("STATUS")
+
+                @java_method("()V")
+                def onPairingRequired(self):
+                    app.set_status("Bluetooth: Pairing...")
+                    app.set_info("Android pairing request sent. Accept the PAIR dialog and enter PIN 1234 or 0000 if requested.")
 
                 @java_method("(Ljava/lang/String;)V")
                 def onConnectError(self, message):
