@@ -59,8 +59,8 @@ jobs:
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MG_SPP_BUILD_91' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fxq 'RFCOMM_INSECURE_CONNECT
-          grep -Fxq 'RFCOMM_CHANNEL_1_CONNECT' /tmp/mg-apk-check/dex-strings.txt' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fxq 'RFCOMM_INSECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fxq 'RFCOMM_CHANNEL_1_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           if grep -Fxq 'RFCOMM_CONNECT' /tmp/mg-apk-check/dex-strings.txt; then
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
             exit 1
