@@ -98,8 +98,8 @@ public final class MGSerialSocket {
                 String connectBegin = "CONNECT_BEGIN socket=" + candidate + " elapsedMs="
                     + (android.os.SystemClock.elapsedRealtime() - startedAt);
                 Log.i(TAG, connectBegin);
-                MGSerialListener diagnosticListener = this.listener;
-                if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(connectBegin);
+                MGSerialListener connectDiagnosticListener = this.listener;
+                if (connectDiagnosticListener != null) connectDiagnosticListener.onSerialDiagnostic(connectBegin);
                 candidate.connect();
                 Log.i(TAG, "CONNECT_SUCCESS elapsedMs="
                     + (android.os.SystemClock.elapsedRealtime() - startedAt));
