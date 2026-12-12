@@ -124,7 +124,7 @@ public final class BluetoothSPP92 implements Runnable {
         BluetoothSocket s=socket;
         if (!connected || s==null || !s.isConnected()) throw new IOException("NOT_CONNECTED");
         OutputStream out=s.getOutputStream();
-        out.write((command+"\\r\\n").getBytes(StandardCharsets.UTF_8));
+        out.write((command+"\r\n").getBytes(StandardCharsets.UTF_8));
         out.flush();
     }
     public void attach(BluetoothSPPListener value) { listener=value; }
