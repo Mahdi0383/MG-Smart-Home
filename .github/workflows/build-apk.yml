@@ -1,5 +1,5 @@
 name: Build MG Smart Home APK
-# Build after migrating to reference-style bound serial service lifecycle (Build 97).
+# Build 97: validate manifest namespace and reference-style bound serial service.
 on:
   workflow_dispatch:
   push:
