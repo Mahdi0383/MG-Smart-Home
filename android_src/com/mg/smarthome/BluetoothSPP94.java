@@ -51,6 +51,8 @@ public final class BluetoothSPP94 implements ServiceConnection {
             manifestState = "manifest_check=" + e.getClass().getSimpleName() + ":" + e.getMessage();
         }
 
+        final String manifestStateForCallback = manifestState;
+
         try {
             // BIND_AUTO_CREATE creates the service and invokes onBind; no separate
             // startService call is required for this UI-owned serial connection.
@@ -61,7 +63,7 @@ public final class BluetoothSPP94 implements ServiceConnection {
             } else {
                 post(() -> {
                     BluetoothSPPListener l = listener;
-                    if (l != null) l.onDiagnostic("SERVICE_BIND_ACCEPTED | " + manifestState);
+                    if (l != null) l.onDiagnostic("SERVICE_BIND_ACCEPTED | " + manifestStateForCallback);
                 });
             }
         } catch (Exception e) {
