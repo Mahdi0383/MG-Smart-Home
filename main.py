@@ -10,7 +10,7 @@ BoxLayout:
     padding: "16dp"
     spacing: "10dp"
     Label:
-        text: "MG SMART HOME  |  BUILD 97"
+        text: "MG SMART HOME  |  BUILD 99"
         font_size: "24sp"
         bold: True
     Label:
@@ -203,7 +203,7 @@ class MGSmartHome(App):
             self.bt = BluetoothSPP(activity.getApplicationContext(), address, self.bt_listener)
             self.connecting = True
             self.set_status("Bluetooth: Connecting...")
-            self.set_info("MG_SPP_BUILD_97 | Reference-style bound serial service")
+            self.set_info("MG_SPP_BUILD_99 | Bound service preflight diagnostics")
             self.set_info("Starting bound serial service and secure RFCOMM/SPP...")
             self.bt.start()
         except Exception as e:
