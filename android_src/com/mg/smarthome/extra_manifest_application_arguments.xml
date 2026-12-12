@@ -1,4 +1,5 @@
 <service
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:name="com.mg.smarthome.MGSerialService"
     android:enabled="true"
     android:exported="false" />
