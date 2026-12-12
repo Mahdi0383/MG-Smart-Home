@@ -57,7 +57,7 @@ jobs:
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'MG_SPP_BUILD_92' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MG_SPP_BUILD_93' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'CREATE_SECURE_SPP_SOCKET' /tmp/mg-apk-check/dex-strings.txt
@@ -65,7 +65,7 @@ jobs:
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
             exit 1
           fi
-          echo 'Verified MG SPP Build 92 minimal secure RFCOMM SPP implementation in APK.'
+          echo 'Verified MG SPP Build 93 minimal secure RFCOMM SPP implementation in APK.'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
