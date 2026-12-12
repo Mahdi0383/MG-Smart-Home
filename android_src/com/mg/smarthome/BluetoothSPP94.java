@@ -54,8 +54,8 @@ public final class BluetoothSPP94 implements ServiceConnection {
         final String manifestStateForCallback = manifestState;
 
         try {
-            // BIND_AUTO_CREATE creates the service and invokes onBind; no separate
-            // startService call is required for this UI-owned serial connection.
+            // Match the reference app: start the service before binding.
+            context.startService(intent);
             bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE);
             if (!bound) {
                 failStart("SERVICE_BIND_RETURNED_FALSE | component="
