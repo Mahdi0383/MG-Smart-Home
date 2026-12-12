@@ -10,7 +10,7 @@ BoxLayout:
     padding: "16dp"
     spacing: "10dp"
     Label:
-        text: "MG SMART HOME  |  BUILD 95"
+        text: "MG SMART HOME  |  BUILD 96"
         font_size: "24sp"
         bold: True
     Label:
@@ -154,7 +154,7 @@ class MGSmartHome(App):
                 @java_method("()V")
                 def onPairingRequired(self):
                     app.set_status("Bluetooth: Pairing...")
-                    app.set_info("Accept Android PAIR request. PIN may be 1234 or 0000.")
+                    app.set_info("Pair HC-05 in Android Bluetooth settings first; no in-app pairing is performed.")
 
                 @java_method("()V")
                 def onSppConnecting(self):
@@ -192,7 +192,7 @@ class MGSmartHome(App):
             self.bt = BluetoothSPP(activity.getApplicationContext(), address, self.bt_listener)
             self.connecting = True
             self.set_status("Bluetooth: Connecting...")
-            self.set_info("MG_SPP_BUILD_95 | Native Android Bluetooth Classic SPP")
+            self.set_info("MG_SPP_BUILD_96 | Direct pre-paired Android Bluetooth Classic SPP")
             self.set_info("Connecting using native Android SPP...")
             self.bt.start()
         except Exception as e:
