@@ -65,8 +65,12 @@ jobs:
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'createRfcommSocketToServiceRecord' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'SPP_CONNECTED | elapsedMs=' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'SPP_CONNECTED | service=BOUND' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'SERVICE_BIND_FAILED' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'startService' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'bindService' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'unbindService' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'BLUETOOTH_ACL_DISCONNECTED' /tmp/mg-apk-check/dex-strings.txt
           if grep -Fq 'PAIR_REQUEST attempt=' /tmp/mg-apk-check/dex-strings.txt; then echo 'Unexpected in-app pairing logic found' >&2; exit 1; fi
           if grep -Fxq 'RFCOMM_CONNECT' /tmp/mg-apk-check/dex-strings.txt; then
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
