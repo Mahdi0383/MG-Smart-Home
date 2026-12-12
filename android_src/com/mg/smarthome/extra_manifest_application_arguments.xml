@@ -1,0 +1,4 @@
+<service
+    android:name="com.mg.smarthome.MGSerialService"
+    android:enabled="true"
+    android:exported="false" />
