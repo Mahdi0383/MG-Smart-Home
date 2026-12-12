@@ -76,8 +76,8 @@ public final class MGSerialSocket {
                     + " scanPermission=" + (Build.VERSION.SDK_INT < 31 || context.checkSelfPermission("android.permission.BLUETOOTH_SCAN") == android.content.pm.PackageManager.PERMISSION_GRANTED)
                     + " uuid=" + SPP_UUID;
                 Log.i(TAG, preflight);
-                MGSerialListener diagnosticListener = this.listener;
-                if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(preflight);
+                MGSerialListener preflightDiagnosticListener = this.listener;
+                if (preflightDiagnosticListener != null) preflightDiagnosticListener.onSerialDiagnostic(preflight);
                 // Android's BluetoothSocket.connect() documentation explicitly recommends
                 // cancelling discovery before every outgoing connection, even if this app
                 // did not initiate discovery. Do it immediately before socket creation/connect.
@@ -88,8 +88,8 @@ public final class MGSerialSocket {
                     String discoveryResult = "DISCOVERY_CANCEL cancelRequested=" + cancelRequested
                         + " discoveringAfter=" + discoveringAfter;
                     Log.i(TAG, discoveryResult);
-                    MGSerialListener diagnosticListener = this.listener;
-                    if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(discoveryResult);
+                    MGSerialListener discoveryDiagnosticListener = this.listener;
+                    if (discoveryDiagnosticListener != null) discoveryDiagnosticListener.onSerialDiagnostic(discoveryResult);
                 }
                 stage = "CREATE_SECURE_RFCOMM";
                 candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
