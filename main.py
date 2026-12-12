@@ -10,7 +10,7 @@ BoxLayout:
     padding: "16dp"
     spacing: "10dp"
     Label:
-        text: "MG SMART HOME  |  BUILD 94"
+        text: "MG SMART HOME  |  BUILD 95"
         font_size: "24sp"
         bold: True
     Label:
@@ -112,7 +112,7 @@ class MGSmartHome(App):
     def permissions(self, *_):
         try:
             from android.permissions import request_permissions, Permission
-            request_permissions([Permission.BLUETOOTH_CONNECT])
+            request_permissions([Permission.BLUETOOTH_CONNECT, 'android.permission.BLUETOOTH_SCAN'])
         except Exception as e:
             self.show_error(e)
 
@@ -125,9 +125,10 @@ class MGSmartHome(App):
             return
         try:
             from android.permissions import check_permission, request_permissions, Permission
-            if not check_permission(Permission.BLUETOOTH_CONNECT):
-                request_permissions([Permission.BLUETOOTH_CONNECT])
-                self.set_info("Allow Bluetooth permission, then press CONNECT again.")
+            if (not check_permission(Permission.BLUETOOTH_CONNECT) or
+                not check_permission('android.permission.BLUETOOTH_SCAN')):
+                request_permissions([Permission.BLUETOOTH_CONNECT, 'android.permission.BLUETOOTH_SCAN'])
+                self.set_info("Allow Nearby devices / Bluetooth scan permission, then press CONNECT again.")
                 return
             # Connect directly to the configured HC-05 MAC address.
             address = self.MODULE_MAC
@@ -191,7 +192,7 @@ class MGSmartHome(App):
             self.bt = BluetoothSPP(activity.getApplicationContext(), address, self.bt_listener)
             self.connecting = True
             self.set_status("Bluetooth: Connecting...")
-            self.set_info("MG_SPP_BUILD_94 | Native Android Bluetooth Classic SPP")
+            self.set_info("MG_SPP_BUILD_95 | Native Android Bluetooth Classic SPP")
             self.set_info("Connecting using native Android SPP...")
             self.bt.start()
         except Exception as e:
