@@ -30,14 +30,14 @@ public final class BluetoothSPP87 implements Runnable {
 
     private final BluetoothDevice device;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile BluetoothSPP87Listener listener;
+    private volatile BluetoothSPPListener listener;
     private volatile BluetoothSocket socket;
     private volatile boolean connected;
     private volatile boolean closing;
     private ExecutorService executor;
     private final StringBuilder line = new StringBuilder();
 
-    public BluetoothSPP87(Context context, String address, BluetoothSPP87Listener listener) {
+    public BluetoothSPP87(Context context, String address, BluetoothSPPListener listener) {
         if (context == null) throw new IllegalArgumentException("context is null");
         this.listener = listener;
         device = android.bluetooth.BluetoothAdapter.getDefaultAdapter().getRemoteDevice(address);
@@ -47,7 +47,7 @@ public final class BluetoothSPP87 implements Runnable {
         if (executor != null || connected) return;
         closing = false;
         post(() -> {
-            BluetoothSPP87Listener l = listener;
+            BluetoothSPPListener l = listener;
             if (l != null) l.onSppConnecting();
         });
         executor = Executors.newSingleThreadExecutor();
@@ -100,7 +100,7 @@ public final class BluetoothSPP87 implements Runnable {
             Log.i(TAG, "RFCOMM SPP connected successfully");
             connected = true;
             post(() -> {
-                BluetoothSPP87Listener l = listener;
+                BluetoothSPPListener l = listener;
                 if (l != null) l.onConnected();
             });
         } catch (Exception e) {
@@ -109,7 +109,7 @@ public final class BluetoothSPP87 implements Runnable {
             final String message = stage + " | " + detail(e);
             closeSocket();
             post(() -> {
-                BluetoothSPP87Listener l = listener;
+                BluetoothSPPListener l = listener;
                 if (l != null) l.onConnectError(message);
             });
             shutdownExecutor();
@@ -128,7 +128,7 @@ public final class BluetoothSPP87 implements Runnable {
                             final String received = line.toString();
                             line.setLength(0);
                             post(() -> {
-                                BluetoothSPP87Listener l = listener;
+                                BluetoothSPPListener l = listener;
                                 if (l != null) l.onLine(received);
                             });
                         }
@@ -141,7 +141,7 @@ public final class BluetoothSPP87 implements Runnable {
             if (!closing) {
                 final String message = "READ | " + detail(e);
                 post(() -> {
-                    BluetoothSPP87Listener l = listener;
+                    BluetoothSPPListener l = listener;
                     if (l != null) l.onDisconnected(message);
                 });
             }
@@ -160,7 +160,7 @@ public final class BluetoothSPP87 implements Runnable {
         out.flush();
     }
 
-    public void attach(BluetoothSPP87Listener newListener) {
+    public void attach(BluetoothSPPListener newListener) {
         listener = newListener;
     }
 
@@ -174,7 +174,7 @@ public final class BluetoothSPP87 implements Runnable {
         closeSocket();
         shutdownExecutor();
         post(() -> {
-            BluetoothSPP87Listener l = listener;
+            BluetoothSPPListener l = listener;
             if (l != null) l.onDisconnected("");
         });
     }
