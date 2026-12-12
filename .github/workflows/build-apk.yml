@@ -1,5 +1,5 @@
 name: Build MG Smart Home APK
-# Build 97: validate manifest namespace and reference-style bound serial service.
+# Build 98: patch the pinned p4a SDL2 manifest template with the native serial service.
 on:
   workflow_dispatch:
   push:
@@ -36,6 +36,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer cython==0.29.36
+      - name: Prepare native service manifest
+        run: |
+          mkdir -p .buildozer/android/platform
+          git clone -b v2024.01.21 --single-branch https://github.com/kivy/python-for-android.git .buildozer/android/platform/python-for-android
+          python scripts/patch_p4a_manifest.py
       - name: Prepare Persian font
         run: |
           mkdir -p assets
