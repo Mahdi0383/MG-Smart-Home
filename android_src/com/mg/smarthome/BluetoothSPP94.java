@@ -135,6 +135,9 @@ public final class BluetoothSPP94 implements ServiceConnection {
             catch (IllegalArgumentException ignored) {}
             bound = false;
         }
+        try { context.stopService(new Intent().setComponent(
+            new ComponentName(context, MGSerialService.class))); }
+        catch (Exception ignored) {}
         post(() -> {
             BluetoothSPPListener l = listener;
             if (l != null) l.onDisconnected("");
