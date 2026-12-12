@@ -40,7 +40,6 @@ jobs:
         run: |
           mkdir -p .buildozer/android/platform
           git clone -b v2024.01.21 --single-branch https://github.com/kivy/python-for-android.git .buildozer/android/platform/python-for-android
-          python scripts/patch_p4a_manifest.py
       - name: Prepare Persian font
         run: |
           mkdir -p assets
@@ -61,6 +60,8 @@ jobs:
           APK=$(find bin -maxdepth 1 -name '*.apk' -print -quit)
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/mg-apk-check/manifest-tree.txt
+          grep -Fq 'com.mg.smarthome.MGSerialService' /tmp/mg-apk-check/manifest-tree.txt
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MG_SPP_BUILD_99' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MGSerialService' /tmp/mg-apk-check/dex-strings.txt
