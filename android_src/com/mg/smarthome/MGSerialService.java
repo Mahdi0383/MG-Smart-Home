@@ -76,6 +76,10 @@ public final class MGSerialService extends Service implements MGSerialListener {
         if (old != null) old.disconnect();
     }
 
+    @Override public void onSerialDiagnostic(String message) {
+        postDiagnostic(message);
+    }
+
     @Override public void onSerialConnect() {
         main.post(() -> {
             synchronized (MGSerialService.this) { connecting = false; connected = true; }
