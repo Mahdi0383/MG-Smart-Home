@@ -1,5 +1,5 @@
 name: Build MG Smart Home APK
-# Build after diagnostics UI and native Bluetooth logging updates.
+# Build after migrating to reference-style bound serial service lifecycle.
 on:
   workflow_dispatch:
   push:
@@ -57,12 +57,16 @@ jobs:
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'MG_SPP_BUILD_96' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MG_SPP_BUILD_97' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MGSerialService' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MGSerialSocket' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'BLUETOOTH_ACL_DISCONNECTED' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'REFERENCE_SERVICE_SECURE_SPP' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fxq 'CREATE_SECURE_SPP_SOCKET' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'createRfcommSocketToServiceRecord' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'SPP_CONNECTED | elapsedMs=' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'mode=PREPAIRED_DIRECT_SPP' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'SERVICE_BIND_FAILED' /tmp/mg-apk-check/dex-strings.txt
           if grep -Fq 'PAIR_REQUEST attempt=' /tmp/mg-apk-check/dex-strings.txt; then echo 'Unexpected in-app pairing logic found' >&2; exit 1; fi
           if grep -Fxq 'RFCOMM_CONNECT' /tmp/mg-apk-check/dex-strings.txt; then
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
