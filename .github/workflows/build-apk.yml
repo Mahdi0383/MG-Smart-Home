@@ -57,7 +57,7 @@ jobs:
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'MG_SPP_BUILD_94' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MG_SPP_BUILD_95' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'CREATE_SECURE_SPP_SOCKET' /tmp/mg-apk-check/dex-strings.txt
