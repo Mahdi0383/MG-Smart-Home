@@ -66,13 +66,18 @@ public final class MGSerialSocket {
             try {
                 BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
                 boolean discoveringBefore = adapter != null && adapter.isDiscovering();
-                Log.i(TAG, "CONNECT_PREFLIGHT sdk=" + Build.VERSION.SDK_INT
+                String preflight = "CONNECT_PREFLIGHT sdk=" + Build.VERSION.SDK_INT
                     + " address=" + device.getAddress()
                     + " bond=" + device.getBondState()
                     + " type=" + device.getType()
                     + " adapterEnabled=" + (adapter != null && adapter.isEnabled())
                     + " discoveringBefore=" + discoveringBefore
-                    + " uuid=" + SPP_UUID);
+                    + " connectPermission=" + (Build.VERSION.SDK_INT < 31 || context.checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    + " scanPermission=" + (Build.VERSION.SDK_INT < 31 || context.checkSelfPermission("android.permission.BLUETOOTH_SCAN") == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    + " uuid=" + SPP_UUID;
+                Log.i(TAG, preflight);
+                MGSerialListener diagnosticListener = this.listener;
+                if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(preflight);
                 // Android's BluetoothSocket.connect() documentation explicitly recommends
                 // cancelling discovery before every outgoing connection, even if this app
                 // did not initiate discovery. Do it immediately before socket creation/connect.
@@ -80,15 +85,21 @@ public final class MGSerialSocket {
                 if (adapter != null && adapter.isEnabled()) {
                     boolean cancelRequested = adapter.cancelDiscovery();
                     boolean discoveringAfter = adapter.isDiscovering();
-                    Log.i(TAG, "DISCOVERY_CANCEL cancelRequested=" + cancelRequested
-                        + " discoveringAfter=" + discoveringAfter);
+                    String discoveryResult = "DISCOVERY_CANCEL cancelRequested=" + cancelRequested
+                        + " discoveringAfter=" + discoveringAfter;
+                    Log.i(TAG, discoveryResult);
+                    MGSerialListener diagnosticListener = this.listener;
+                    if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(discoveryResult);
                 }
                 stage = "CREATE_SECURE_RFCOMM";
                 candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 socket = candidate;
                 stage = "RFCOMM_SOCKET_CONNECT";
-                Log.i(TAG, "CONNECT_BEGIN socket=" + candidate + " elapsedMs="
-                    + (android.os.SystemClock.elapsedRealtime() - startedAt));
+                String connectBegin = "CONNECT_BEGIN socket=" + candidate + " elapsedMs="
+                    + (android.os.SystemClock.elapsedRealtime() - startedAt);
+                Log.i(TAG, connectBegin);
+                MGSerialListener diagnosticListener = this.listener;
+                if (diagnosticListener != null) diagnosticListener.onSerialDiagnostic(connectBegin);
                 candidate.connect();
                 Log.i(TAG, "CONNECT_SUCCESS elapsedMs="
                     + (android.os.SystemClock.elapsedRealtime() - startedAt));
