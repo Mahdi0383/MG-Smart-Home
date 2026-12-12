@@ -10,7 +10,7 @@ BoxLayout:
     padding: "16dp"
     spacing: "10dp"
     Label:
-        text: "MG SMART HOME  |  BUILD 91"
+        text: "MG SMART HOME  |  BUILD 92"
         font_size: "24sp"
         bold: True
     Label:
@@ -161,6 +161,10 @@ class MGSmartHome(App):
                     app.set_info("Paired. Opening Bluetooth Classic SPP serial connection...")
 
                 @java_method("(Ljava/lang/String;)V")
+                def onDiagnostic(self, message):
+                    app.set_info(str(message))
+
+                @java_method("(Ljava/lang/String;)V")
                 def onConnectError(self, message):
                     app.connecting = False
                     app.connected = False
@@ -183,11 +187,11 @@ class MGSmartHome(App):
                         app.show_error(str(message))
 
             self.bt_listener = BluetoothEvents()
-            BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP91")
+            BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP92")
             self.bt = BluetoothSPP(activity.getApplicationContext(), address, self.bt_listener)
             self.connecting = True
             self.set_status("Bluetooth: Connecting...")
-            self.set_info("MG_SPP_BUILD_91 | Native Android Bluetooth Classic SPP")
+            self.set_info("MG_SPP_BUILD_92 | Native Android Bluetooth Classic SPP")
             self.set_info("Connecting using native Android SPP...")
             self.bt.start()
         except Exception as e:
