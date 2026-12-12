@@ -1,132 +1,74 @@
 package com.mg.smarthome;
-
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothSocket;
+import android.content.ComponentName;
 import android.content.Context;
-import android.os.Build;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-/** Direct pre-paired RFCOMM transport matching Kai Morich SerialSocket.run(). */
-public final class BluetoothSPP94 implements Runnable {
-    private static final String TAG = "MG-SMART-HOME-SPP-96";
-    private static final String BUILD_ID = "MG_SPP_BUILD_96";
-    private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private final BluetoothDevice device;
+/** Python-facing controller; socket and I/O are owned by the bound serial service. */
+public final class BluetoothSPP94 implements ServiceConnection {
+    private final Context context;
+    private final String address;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile BluetoothSPPListener listener;
-    private volatile BluetoothSocket socket;
-    private volatile boolean connected, closing;
-    private ExecutorService executor;
-    private final StringBuilder line = new StringBuilder();
+    private volatile MGSerialService service;
+    private boolean bound, started, closed;
 
     public BluetoothSPP94(Context context, String address, BluetoothSPPListener listener) {
         if (context == null) throw new IllegalArgumentException("context is null");
+        this.context = context.getApplicationContext();
+        this.address = address;
         this.listener = listener;
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter == null) throw new IllegalStateException("NO_BLUETOOTH_ADAPTER");
-        device = adapter.getRemoteDevice(address);
     }
-
     public synchronized void start() {
-        if (executor != null || connected) return;
-        closing = false;
+        if (started || closed) return;
+        started = true;
         post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onSppConnecting(); });
-        executor = Executors.newSingleThreadExecutor();
-        executor.submit(this);
-    }
-
-    @Override public void run() {
-        String stage = "PREFLIGHT";
+        Intent intent = new Intent(context, MGSerialService.class);
         try {
-            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter == null) throw new IOException("NO_ADAPTER");
-            if (!adapter.isEnabled()) throw new IOException("BT_OFF");
-            int bond = device.getBondState();
-            String diagnostics = BUILD_ID + " | sdk=" + Build.VERSION.SDK_INT
-                + " adapter=ON bond=" + bond + " name=" + device.getName()
-                + " address=" + device.getAddress() + " type=" + device.getType()
-                + " mode=PREPAIRED_DIRECT_SPP";
-            Log.i(TAG, diagnostics);
-            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDiagnostic(diagnostics); });
-            // Pairing is deliberately not initiated here. Match the terminal:
-            // select an already bonded device, create secure SPP socket, connect.
-            if (bond != BluetoothDevice.BOND_BONDED)
-                throw new IOException("NOT_PAIRED_IN_ANDROID_SETTINGS bond=" + bond);
-            stage = "CREATE_SECURE_SPP_SOCKET";
-            socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            stage = "RFCOMM_SECURE_CONNECT";
-            Log.i(TAG, "Direct secure SPP connect using standard UUID");
-            long started = System.currentTimeMillis();
-            socket.connect();
-            long elapsed = System.currentTimeMillis() - started;
-            if (closing) throw new IOException("CLOSED_DURING_CONNECT");
-            connected = true;
-            String success = "SPP_CONNECTED | elapsedMs=" + elapsed;
-            Log.i(TAG, success);
-            post(() -> { BluetoothSPPListener l=listener; if(l!=null) {
-                l.onDiagnostic(success); l.onConnected();
-            }});
+            context.startService(intent);
+            bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE);
+            if (!bound) throw new IOException("SERVICE_BIND_FAILED");
         } catch (Exception e) {
-            connected = false;
-            String message = stage + " | " + e.getClass().getName() + ": " + e.getMessage()
-                + " | sdk=" + Build.VERSION.SDK_INT + " bond=" + safeBond();
-            Log.e(TAG, message, e);
-            closeSocket();
-            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onConnectError(message); });
-            shutdownExecutor();
-            return;
-        }
-        byte[] buffer = new byte[1024];
-        try {
-            InputStream in = socket.getInputStream();
-            while (connected && !closing) {
-                int count = in.read(buffer);
-                if (count < 0) throw new IOException("REMOTE_CLOSED");
-                for (int i=0; i<count; i++) {
-                    int ch=buffer[i]&0xff;
-                    if (ch==10 || ch==13) {
-                        if (line.length()>0) {
-                            String received=line.toString(); line.setLength(0);
-                            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onLine(received); });
-                        }
-                    } else if (line.length()<2048) line.append((char)ch);
-                }
-            }
-        } catch (Exception e) {
-            if (!closing) {
-                String message="READ | "+e.getClass().getName()+": "+e.getMessage();
-                post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDisconnected(message); });
-            }
-        } finally {
-            connected=false; closeSocket(); shutdownExecutor();
+            started = false;
+            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onConnectError("SERVICE_START_BIND | "+e.getClass().getName()+": "+e.getMessage()); });
         }
     }
-
+    @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+        MGSerialService current = ((MGSerialService.SerialBinder)binder).getService();
+        service = current;
+        current.attach(listener);
+        try { current.connect(address); }
+        catch (Exception e) {
+            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onConnectError("SERVICE_CONNECT | "+e.getClass().getName()+": "+e.getMessage()); });
+        }
+    }
+    @Override public void onServiceDisconnected(ComponentName name) {
+        service = null;
+        post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDisconnected("SERIAL_SERVICE_DISCONNECTED"); });
+    }
     public void write(String command) throws IOException {
-        BluetoothSocket s=socket;
-        if (!connected || s==null) throw new IOException("NOT_CONNECTED");
-        OutputStream out=s.getOutputStream();
-        out.write((command+"\r\n").getBytes(StandardCharsets.UTF_8));
-        out.flush();
+        MGSerialService current=service;
+        if(current==null) throw new IOException("SERIAL_SERVICE_NOT_READY");
+        current.write(command);
     }
-    public void attach(BluetoothSPPListener value) { listener=value; }
-    public void detach() { listener=null; }
-    public void close() {
-        closing=true; connected=false; closeSocket(); shutdownExecutor();
+    public void attach(BluetoothSPPListener value) {
+        listener=value; MGSerialService current=service; if(current!=null) current.attach(value);
+    }
+    public void detach() {
+        listener=null; MGSerialService current=service; if(current!=null) current.detach();
+    }
+    public synchronized void close() {
+        if(closed) return;
+        closed=true;
+        MGSerialService current=service; service=null;
+        if(current!=null) { current.detach(); current.disconnect(); }
+        if(bound) { try { context.unbindService(this); } catch(IllegalArgumentException ignored) {} bound=false; }
+        if(started) { try { context.stopService(new Intent(context,MGSerialService.class)); } catch(Exception ignored) {} started=false; }
         post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDisconnected(""); });
     }
-    private int safeBond() { try { return device.getBondState(); } catch(Exception e) { return -1; } }
-    private void closeSocket() { BluetoothSocket s=socket; socket=null; if(s!=null) try{s.close();}catch(Exception ignored){} }
-    private synchronized void shutdownExecutor() { ExecutorService e=executor; executor=null; if(e!=null)e.shutdownNow(); }
     private void post(Runnable action) { main.post(action); }
 }
