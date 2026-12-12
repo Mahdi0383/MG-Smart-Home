@@ -65,14 +65,24 @@ public final class MGSerialSocket {
             BluetoothSocket candidate = null;
             try {
                 BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-                boolean discovering = adapter != null && adapter.isDiscovering();
+                boolean discoveringBefore = adapter != null && adapter.isDiscovering();
                 Log.i(TAG, "CONNECT_PREFLIGHT sdk=" + Build.VERSION.SDK_INT
                     + " address=" + device.getAddress()
                     + " bond=" + device.getBondState()
                     + " type=" + device.getType()
                     + " adapterEnabled=" + (adapter != null && adapter.isEnabled())
-                    + " discovering=" + discovering
+                    + " discoveringBefore=" + discoveringBefore
                     + " uuid=" + SPP_UUID);
+                // Android's BluetoothSocket.connect() documentation explicitly recommends
+                // cancelling discovery before every outgoing connection, even if this app
+                // did not initiate discovery. Do it immediately before socket creation/connect.
+                stage = "CANCEL_DISCOVERY";
+                if (adapter != null && adapter.isEnabled()) {
+                    boolean cancelRequested = adapter.cancelDiscovery();
+                    boolean discoveringAfter = adapter.isDiscovering();
+                    Log.i(TAG, "DISCOVERY_CANCEL cancelRequested=" + cancelRequested
+                        + " discoveringAfter=" + discoveringAfter);
+                }
                 stage = "CREATE_SECURE_RFCOMM";
                 candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 socket = candidate;
