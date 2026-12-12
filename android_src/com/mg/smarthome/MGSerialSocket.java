@@ -1,6 +1,7 @@
 package com.mg.smarthome;
 
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothSocket;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -11,6 +12,8 @@ import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,10 +60,28 @@ public final class MGSerialSocket {
             context.registerReceiver(disconnectReceiver, filter);
         receiverRegistered = true;
         executor.submit(() -> {
+            String stage = "CREATE_SECURE_RFCOMM";
+            long startedAt = android.os.SystemClock.elapsedRealtime();
+            BluetoothSocket candidate = null;
             try {
-                BluetoothSocket candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+                boolean discovering = adapter != null && adapter.isDiscovering();
+                Log.i(TAG, "CONNECT_PREFLIGHT sdk=" + Build.VERSION.SDK_INT
+                    + " address=" + device.getAddress()
+                    + " bond=" + device.getBondState()
+                    + " type=" + device.getType()
+                    + " adapterEnabled=" + (adapter != null && adapter.isEnabled())
+                    + " discovering=" + discovering
+                    + " uuid=" + SPP_UUID);
+                stage = "CREATE_SECURE_RFCOMM";
+                candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 socket = candidate;
+                stage = "RFCOMM_SOCKET_CONNECT";
+                Log.i(TAG, "CONNECT_BEGIN socket=" + candidate + " elapsedMs="
+                    + (android.os.SystemClock.elapsedRealtime() - startedAt));
                 candidate.connect();
+                Log.i(TAG, "CONNECT_SUCCESS elapsedMs="
+                    + (android.os.SystemClock.elapsedRealtime() - startedAt));
                 if (closing) throw new IOException("CLOSED_DURING_CONNECT");
                 connected = true;
                 MGSerialListener l = this.listener;
@@ -78,10 +99,21 @@ public final class MGSerialSocket {
                     }
                 }
             } catch (Exception e) {
+                StringWriter trace = new StringWriter();
+                e.printStackTrace(new PrintWriter(trace));
+                String detail = "stage=" + stage
+                    + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt)
+                    + " device=" + device.getAddress()
+                    + " bond=" + device.getBondState()
+                    + " socket=" + candidate
+                    + " exception=" + e.getClass().getName()
+                    + " message=" + e.getMessage()
+                    + "\\n" + trace;
+                Log.e(TAG, "RFCOMM_CONNECT_FAILURE " + detail, e);
                 if (!closing) {
                     if (!connected) {
                         MGSerialListener l = this.listener;
-                        if (l != null) l.onSerialConnectError(e);
+                        if (l != null) l.onSerialConnectError(new IOException(detail, e));
                     } else {
                         MGSerialListener l = this.listener;
                         if (l != null) l.onSerialIoError(e);
