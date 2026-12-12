@@ -40,7 +40,7 @@ public final class MGSerialService extends Service implements MGSerialListener {
         if (!adapter.isEnabled()) throw new IOException("BT_OFF");
         BluetoothDevice device = adapter.getRemoteDevice(address);
         int bond = device.getBondState();
-        String diagnostics = "MG_SERIAL_SERVICE | sdk=" + Build.VERSION.SDK_INT
+        String diagnostics = "MG_SPP_BUILD_97 | MG_SERIAL_SERVICE | sdk=" + Build.VERSION.SDK_INT
             + " adapter=ON bond=" + bond + " name=" + device.getName()
             + " address=" + device.getAddress() + " type=" + device.getType()
             + " mode=REFERENCE_SERVICE_SECURE_SPP";
