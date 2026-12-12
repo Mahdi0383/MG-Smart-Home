@@ -17,6 +17,7 @@ android.ndk_path = /usr/local/lib/android/sdk/ndk/25.1.8937393
 android.archs = arm64-v8a
 android.permissions = (name=android.permission.BLUETOOTH;maxSdkVersion=32),(name=android.permission.BLUETOOTH_ADMIN;maxSdkVersion=30),android.permission.BLUETOOTH_CONNECT,android.permission.BLUETOOTH_SCAN,android.permission.RECORD_AUDIO
 android.add_src = android_src
+android.extra_manifest_application_arguments = android_src/com/mg/smarthome/extra_manifest_application_arguments.xml
 android.accept_sdk_license = True
 android.skip_update = True
 p4a.branch = v2024.01.21
