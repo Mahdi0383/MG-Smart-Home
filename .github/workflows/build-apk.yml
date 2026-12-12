@@ -57,17 +57,18 @@ jobs:
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'MG_SPP_BUILD_95' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'MG_SPP_BUILD_96' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
           grep -Fxq 'CREATE_SECURE_SPP_SOCKET' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'PAIR_REQUEST attempt=' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'PAIR_SUCCESS attempt=' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'SPP_CONNECTED | elapsedMs=' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fq 'mode=PREPAIRED_DIRECT_SPP' /tmp/mg-apk-check/dex-strings.txt
+          if grep -Fq 'PAIR_REQUEST attempt=' /tmp/mg-apk-check/dex-strings.txt; then echo 'Unexpected in-app pairing logic found' >&2; exit 1; fi
           if grep -Fxq 'RFCOMM_CONNECT' /tmp/mg-apk-check/dex-strings.txt; then
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
             exit 1
           fi
-          echo 'Verified MG SPP Build 94 minimal secure RFCOMM SPP implementation in APK.'
+          echo 'Verified MG SPP Build 96 direct pre-paired secure RFCOMM SPP implementation in APK.'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
