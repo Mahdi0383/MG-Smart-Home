@@ -20,6 +20,8 @@ android.add_src = android_src
 android.accept_sdk_license = True
 android.skip_update = True
 p4a.branch = v2024.01.21
+# Register the native bound serial service in the final AndroidManifest.xml.
+p4a.extra_args = --native-service com.mg.smarthome.MGSerialService
 
 [buildozer]
 log_level = 2
