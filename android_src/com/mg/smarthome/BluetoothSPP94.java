@@ -147,7 +147,7 @@ public final class BluetoothSPP94 implements Runnable {
     /** Pair before RFCOMM; retry once after a failed/declined first request. */
     private void ensureBonded(BluetoothAdapter adapter) throws Exception {
         if (device.getBondState() == BluetoothDevice.BOND_BONDED) return;
-        final CountDownLatch changed = new CountDownLatch(1);
+        final CountDownLatch[] changed = new CountDownLatch[] { new CountDownLatch(1) };
         final BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())) {
@@ -156,7 +156,7 @@ public final class BluetoothSPP94 implements Runnable {
                         int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR);
                         int previous = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR);
                         Log.i(TAG, "BOND_STATE " + previous + " -> " + state);
-                        if (state == BluetoothDevice.BOND_BONDED || state == BluetoothDevice.BOND_NONE) changed.countDown();
+                        if (state == BluetoothDevice.BOND_BONDED || state == BluetoothDevice.BOND_NONE) changed[0].countDown();
                     }
                 }
             }
@@ -166,6 +166,7 @@ public final class BluetoothSPP94 implements Runnable {
         else appContext.registerReceiver(receiver, filter);
         try {
             for (int attempt = 1; attempt <= 2; attempt++) {
+                changed[0] = new CountDownLatch(1);
                 int current = device.getBondState();
                 if (current == BluetoothDevice.BOND_BONDED) return;
                 if (current != BluetoothDevice.BOND_BONDING) {
@@ -179,7 +180,7 @@ public final class BluetoothSPP94 implements Runnable {
                         continue;
                     }
                 }
-                boolean event = changed.await(25, TimeUnit.SECONDS);
+                boolean event = changed[0].await(25, TimeUnit.SECONDS);
                 current = device.getBondState();
                 if (current == BluetoothDevice.BOND_BONDED) {
                     Log.i(TAG, "PAIR_SUCCESS attempt=" + attempt);
