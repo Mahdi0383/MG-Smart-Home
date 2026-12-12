@@ -65,7 +65,7 @@ jobs:
             echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
             exit 1
           fi
-          echo 'Verified MG SPP Build 91 secure/insecure/channel-1 RFCOMM implementation in APK.'
+          echo 'Verified MG SPP Build 92 minimal secure RFCOMM SPP implementation in APK.'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
