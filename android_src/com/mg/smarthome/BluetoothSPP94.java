@@ -1,8 +1,11 @@
 package com.mg.smarthome;
+
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +18,7 @@ public final class BluetoothSPP94 implements ServiceConnection {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile BluetoothSPPListener listener;
     private volatile MGSerialService service;
-    private boolean bound, started, closed;
+    private boolean bound, closed;
 
     public BluetoothSPP94(Context context, String address, BluetoothSPPListener listener) {
         if (context == null) throw new IllegalArgumentException("context is null");
@@ -23,52 +26,118 @@ public final class BluetoothSPP94 implements ServiceConnection {
         this.address = address;
         this.listener = listener;
     }
+
     public synchronized void start() {
-        if (started || closed) return;
-        started = true;
-        post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onSppConnecting(); });
-        Intent intent = new Intent(context, MGSerialService.class);
+        if (bound || closed) return;
+        post(() -> {
+            BluetoothSPPListener l = listener;
+            if (l != null) l.onSppConnecting();
+        });
+
+        ComponentName component = new ComponentName(context, MGSerialService.class);
+        Intent intent = new Intent().setComponent(component);
+        String manifestState;
         try {
-            context.startService(intent);
-            bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE);
-            if (!bound) throw new IOException("SERVICE_BIND_FAILED");
+            ServiceInfo info = context.getPackageManager().getServiceInfo(component, 0);
+            manifestState = "declared=true enabled=" + info.enabled
+                + " appEnabled=" + info.applicationInfo.enabled
+                + " exported=" + info.exported
+                + " package=" + context.getPackageName();
+        } catch (PackageManager.NameNotFoundException e) {
+            failStart("SERVICE_NOT_DECLARED | component=" + component.flattenToShortString()
+                + " package=" + context.getPackageName() + " | " + e);
+            return;
         } catch (Exception e) {
-            started = false;
-            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onConnectError("SERVICE_START_BIND | "+e.getClass().getName()+": "+e.getMessage()); });
+            manifestState = "manifest_check=" + e.getClass().getSimpleName() + ":" + e.getMessage();
+        }
+
+        try {
+            // BIND_AUTO_CREATE creates the service and invokes onBind; no separate
+            // startService call is required for this UI-owned serial connection.
+            bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                failStart("SERVICE_BIND_RETURNED_FALSE | component="
+                    + component.flattenToShortString() + " | " + manifestState);
+            } else {
+                post(() -> {
+                    BluetoothSPPListener l = listener;
+                    if (l != null) l.onDiagnostic("SERVICE_BIND_ACCEPTED | " + manifestState);
+                });
+            }
+        } catch (Exception e) {
+            failStart("SERVICE_BIND_EXCEPTION | " + e.getClass().getName()
+                + ": " + e.getMessage() + " | " + manifestState);
         }
     }
+
+    private void failStart(String message) {
+        bound = false;
+        post(() -> {
+            BluetoothSPPListener l = listener;
+            if (l != null) l.onConnectError(message);
+        });
+    }
+
     @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-        MGSerialService current = ((MGSerialService.SerialBinder)binder).getService();
+        MGSerialService current = ((MGSerialService.SerialBinder) binder).getService();
         service = current;
         current.attach(listener);
-        try { current.connect(address); }
-        catch (Exception e) {
-            post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onConnectError("SERVICE_CONNECT | "+e.getClass().getName()+": "+e.getMessage()); });
+        try {
+            current.connect(address);
+        } catch (Exception e) {
+            post(() -> {
+                BluetoothSPPListener l = listener;
+                if (l != null) l.onConnectError("SERVICE_CONNECT | "
+                    + e.getClass().getName() + ": " + e.getMessage());
+            });
         }
     }
+
     @Override public void onServiceDisconnected(ComponentName name) {
         service = null;
-        post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDisconnected("SERIAL_SERVICE_DISCONNECTED"); });
+        post(() -> {
+            BluetoothSPPListener l = listener;
+            if (l != null) l.onDisconnected("SERIAL_SERVICE_DISCONNECTED");
+        });
     }
+
     public void write(String command) throws IOException {
-        MGSerialService current=service;
-        if(current==null) throw new IOException("SERIAL_SERVICE_NOT_READY");
+        MGSerialService current = service;
+        if (current == null) throw new IOException("SERIAL_SERVICE_NOT_READY");
         current.write(command);
     }
+
     public void attach(BluetoothSPPListener value) {
-        listener=value; MGSerialService current=service; if(current!=null) current.attach(value);
+        listener = value;
+        MGSerialService current = service;
+        if (current != null) current.attach(value);
     }
+
     public void detach() {
-        listener=null; MGSerialService current=service; if(current!=null) current.detach();
+        listener = null;
+        MGSerialService current = service;
+        if (current != null) current.detach();
     }
+
     public synchronized void close() {
-        if(closed) return;
-        closed=true;
-        MGSerialService current=service; service=null;
-        if(current!=null) { current.detach(); current.disconnect(); }
-        if(bound) { try { context.unbindService(this); } catch(IllegalArgumentException ignored) {} bound=false; }
-        if(started) { try { context.stopService(new Intent(context,MGSerialService.class)); } catch(Exception ignored) {} started=false; }
-        post(() -> { BluetoothSPPListener l=listener; if(l!=null) l.onDisconnected(""); });
+        if (closed) return;
+        closed = true;
+        MGSerialService current = service;
+        service = null;
+        if (current != null) {
+            current.detach();
+            current.disconnect();
+        }
+        if (bound) {
+            try { context.unbindService(this); }
+            catch (IllegalArgumentException ignored) {}
+            bound = false;
+        }
+        post(() -> {
+            BluetoothSPPListener l = listener;
+            if (l != null) l.onDisconnected("");
+        });
     }
+
     private void post(Runnable action) { main.post(action); }
 }
