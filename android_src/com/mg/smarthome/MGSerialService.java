@@ -10,6 +10,7 @@ import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.IOException;
+import java.util.ArrayDeque;
 
 /** Bound serial service following the reference app's service/binder lifecycle. */
 public final class MGSerialService extends Service implements MGSerialListener {
@@ -24,14 +25,23 @@ public final class MGSerialService extends Service implements MGSerialListener {
     private boolean connecting;
     private boolean connected;
     private final StringBuilder pendingLine = new StringBuilder();
+    private final ArrayDeque<Runnable> pendingEvents = new ArrayDeque<>();
 
     @Override public IBinder onBind(Intent intent) { return binder; }
 
-    public synchronized void attach(BluetoothSPPListener listener) {
-        appListener = listener;
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_NOT_STICKY;
     }
 
-    public synchronized void detach() { appListener = null; }
+    public void attach(BluetoothSPPListener listener) {
+        main.post(() -> {
+            appListener = listener;
+            while (appListener != null && !pendingEvents.isEmpty())
+                pendingEvents.removeFirst().run();
+        });
+    }
+
+    public void detach() { main.post(() -> appListener = null); }
 
     public synchronized void connect(String address) throws Exception {
         if (connecting || connected) return;
@@ -69,19 +79,23 @@ public final class MGSerialService extends Service implements MGSerialListener {
     @Override public void onSerialConnect() {
         main.post(() -> {
             synchronized (MGSerialService.this) { connecting = false; connected = true; }
-            BluetoothSPPListener l = appListener;
-            if (l != null) {
-                l.onDiagnostic("SPP_CONNECTED | service=BOUND");
-                l.onConnected();
-            }
+            dispatch(() -> {
+                BluetoothSPPListener l = appListener;
+                if (l != null) {
+                    l.onDiagnostic("SPP_CONNECTED | service=BOUND");
+                    l.onConnected();
+                }
+            });
         });
     }
 
     @Override public void onSerialConnectError(Exception e) {
         main.post(() -> {
             synchronized (MGSerialService.this) { connecting = false; connected = false; socket = null; }
-            BluetoothSPPListener l = appListener;
-            if (l != null) l.onConnectError("RFCOMM_SECURE_CONNECT | " + e.getClass().getName() + ": " + e.getMessage());
+            dispatch(() -> {
+                BluetoothSPPListener l = appListener;
+                if (l != null) l.onConnectError("RFCOMM_SECURE_CONNECT | " + e.getClass().getName() + ": " + e.getMessage());
+            });
         });
     }
 
@@ -94,8 +108,10 @@ public final class MGSerialService extends Service implements MGSerialListener {
                     if (pendingLine.length() > 0) {
                         String line = pendingLine.toString();
                         pendingLine.setLength(0);
-                        BluetoothSPPListener l = appListener;
-                        if (l != null) l.onLine(line);
+                        dispatch(() -> {
+                            BluetoothSPPListener l = appListener;
+                            if (l != null) l.onLine(line);
+                        });
                     }
                 } else if (pendingLine.length() < 2048) pendingLine.append(ch);
             }
@@ -105,18 +121,28 @@ public final class MGSerialService extends Service implements MGSerialListener {
     @Override public void onSerialIoError(Exception e) {
         main.post(() -> {
             synchronized (MGSerialService.this) { connecting = false; connected = false; socket = null; }
-            BluetoothSPPListener l = appListener;
-            if (l != null) l.onDisconnected("SERIAL_IO | " + e.getClass().getName() + ": " + e.getMessage());
+            dispatch(() -> {
+                BluetoothSPPListener l = appListener;
+                if (l != null) l.onDisconnected("SERIAL_IO | " + e.getClass().getName() + ": " + e.getMessage());
+            });
         });
     }
 
     private void postDiagnostic(String message) {
-        main.post(() -> { BluetoothSPPListener l = appListener; if (l != null) l.onDiagnostic(message); });
+        dispatch(() -> { BluetoothSPPListener l = appListener; if (l != null) l.onDiagnostic(message); });
+    }
+
+    private void dispatch(Runnable event) {
+        main.post(() -> {
+            if (appListener != null) event.run();
+            else if (pendingEvents.size() < 256) pendingEvents.addLast(event);
+        });
     }
 
     @Override public synchronized void onDestroy() {
         disconnect();
         appListener = null;
+        pendingEvents.clear();
         super.onDestroy();
     }
 }
