@@ -169,9 +169,14 @@ class MGSmartHome(App):
                 def onConnectError(self, message):
                     app.connecting = False
                     app.connected = False
-                    app.bt = None
                     app.set_status("Bluetooth: Not connected")
                     app.show_error(str(message))
+                    # Release the failed binding/service before the next retry.
+                    try:
+                        if app.bt: app.bt.close()
+                    except Exception as cleanup_error:
+                        app.show_error(cleanup_error)
+                    app.bt = None
 
                 @java_method("(Ljava/lang/String;)V")
                 def onLine(self, line):
@@ -182,10 +187,16 @@ class MGSmartHome(App):
                 def onDisconnected(self, message):
                     app.connected = False
                     app.connecting = False
-                    app.bt = None
                     app.set_status("Bluetooth: Disconnected")
                     if message:
                         app.show_error(str(message))
+                    # Release the bound service after an unexpected link loss.
+                    transport = app.bt
+                    app.bt = None
+                    try:
+                        if transport: transport.close()
+                    except Exception as cleanup_error:
+                        app.show_error(cleanup_error)
 
             self.bt_listener = BluetoothEvents()
             BluetoothSPP = autoclass("com.mg.smarthome.BluetoothSPP94")
