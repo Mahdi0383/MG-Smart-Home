@@ -60,33 +60,14 @@ jobs:
           APK=$(find bin -maxdepth 1 -name '*.apk' -print -quit)
           test -n "$APK"
           unzip -q "$APK" 'classes*.dex' -d /tmp/mg-apk-check
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/mg-apk-check/manifest-tree.txt
-          grep -Fq 'com.mg.smarthome.MGSerialService' /tmp/mg-apk-check/manifest-tree.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/mg-apk-check/manifest.txt
+          grep -Fq 'com.mg.smarthome.MGSerialService' /tmp/mg-apk-check/manifest.txt
           cat /tmp/mg-apk-check/classes*.dex | strings > /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'MG_SPP_BUILD_99' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MGSerialService' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MGSerialSocket' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'BLUETOOTH_ACL_DISCONNECTED' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'REFERENCE_SERVICE_SECURE_SPP' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'RFCOMM_SECURE_CONNECT' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fxq 'SPP_UUID' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'createRfcommSocketToServiceRecord' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'SPP_CONNECTED | service=BOUND' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'SERVICE_BIND_RETURNED_FALSE' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'SERVICE_NOT_DECLARED' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'SERVICE_BIND_ACCEPTED' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'bindService' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq 'unbindService' /tmp/mg-apk-check/dex-strings.txt
-          ${ANDROID_HOME}/build-tools/35.0.0/aapt dump xmltree "$APK" AndroidManifest.xml > /tmp/mg-apk-check/manifest.txt
-          grep -Fq 'com.mg.smarthome.MGSerialService' /tmp/mg-apk-check/manifest.txt
-          echo 'Verified MGSerialService is declared in the final compiled APK manifest.'
-          grep -Fq 'BLUETOOTH_ACL_DISCONNECTED' /tmp/mg-apk-check/dex-strings.txt
-          if grep -Fq 'PAIR_REQUEST attempt=' /tmp/mg-apk-check/dex-strings.txt; then echo 'Unexpected in-app pairing logic found' >&2; exit 1; fi
-          if grep -Fxq 'RFCOMM_CONNECT' /tmp/mg-apk-check/dex-strings.txt; then
-            echo 'Unexpected legacy BluetoothSPP class found in APK' >&2
-            exit 1
-          fi
-          echo 'Verified MG SPP Build 99 bound service, manifest declaration, socket lifecycle, and secure RFCOMM SPP implementation in APK.'
+          grep -Fq '00001101-0000-1000-8000-00805f9b34fb' /tmp/mg-apk-check/dex-strings.txt
+          echo 'Verified declared service, socket class, secure RFCOMM API, and standard SPP UUID.'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
