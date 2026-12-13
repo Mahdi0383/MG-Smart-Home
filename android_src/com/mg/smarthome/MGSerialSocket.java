@@ -104,7 +104,15 @@ public final class MGSerialSocket {
                         if (!BluetoothDevice.ACTION_UUID.equals(intent.getAction())) return;
                         BluetoothDevice reported = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                         if (reported == null || !device.getAddress().equals(reported.getAddress())) return;
-                        ParcelUuid[] uuids = intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID, ParcelUuid.class);
+                        ParcelUuid[] uuids;
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            uuids = intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID, ParcelUuid.class);
+                        } else {
+                            // Keep compatibility with the project's minSdk 23.
+                            @SuppressWarnings("deprecation")
+                            ParcelUuid[] legacyUuids = (ParcelUuid[]) intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID);
+                            uuids = legacyUuids;
+                        }
                         StringBuilder values = new StringBuilder();
                         boolean sppFound = false;
                         if (uuids != null) {
