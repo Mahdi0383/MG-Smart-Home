@@ -3,6 +3,10 @@ package com.mg.smarthome;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothSocket;
+import android.os.ParcelUuid;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -91,6 +95,52 @@ public final class MGSerialSocket {
                     MGSerialListener discoveryDiagnosticListener = this.listener;
                     if (discoveryDiagnosticListener != null) discoveryDiagnosticListener.onSerialDiagnostic(discoveryResult);
                 }
+                // Force a fresh Classic SDP lookup before RFCOMM to verify the advertised SPP service.
+                stage = "SDP_UUID_DISCOVERY";
+                CountDownLatch sdpLatch = new CountDownLatch(1);
+                AtomicReference<String> sdpResult = new AtomicReference<>("SDP_UUID_TIMEOUT");
+                BroadcastReceiver sdpReceiver = new BroadcastReceiver() {
+                    @Override public void onReceive(Context c, Intent intent) {
+                        if (!BluetoothDevice.ACTION_UUID.equals(intent.getAction())) return;
+                        BluetoothDevice reported = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        if (reported == null || !device.getAddress().equals(reported.getAddress())) return;
+                        ParcelUuid[] uuids = intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID, ParcelUuid.class);
+                        StringBuilder values = new StringBuilder();
+                        boolean sppFound = false;
+                        if (uuids != null) {
+                            for (ParcelUuid value : uuids) {
+                                if (values.length() > 0) values.append(',');
+                                values.append(value.toString());
+                                if (SPP_UUID.equals(value.getUuid())) sppFound = true;
+                            }
+                        }
+                        sdpResult.set("SDP_UUID_RESULT received=true uuidCount="
+                            + (uuids == null ? -1 : uuids.length)
+                            + " sppFound=" + sppFound + " uuids=" + values);
+                        sdpLatch.countDown();
+                    }
+                };
+                boolean sdpReceiverRegistered = false;
+                try {
+                    IntentFilter sdpFilter = new IntentFilter(BluetoothDevice.ACTION_UUID);
+                    if (Build.VERSION.SDK_INT >= 33)
+                        context.registerReceiver(sdpReceiver, sdpFilter, Context.RECEIVER_EXPORTED);
+                    else
+                        context.registerReceiver(sdpReceiver, sdpFilter);
+                    sdpReceiverRegistered = true;
+                    boolean sdpRequested = device.fetchUuidsWithSdp();
+                    if (!sdpRequested) sdpResult.set("SDP_UUID_REQUEST_REJECTED");
+                    else sdpLatch.await(8, TimeUnit.SECONDS);
+                } finally {
+                    if (sdpReceiverRegistered) {
+                        try { context.unregisterReceiver(sdpReceiver); }
+                        catch (IllegalArgumentException ignored) {}
+                    }
+                }
+                String sdpDiagnostic = sdpResult.get();
+                Log.i(TAG, sdpDiagnostic);
+                MGSerialListener sdpDiagnosticListener = this.listener;
+                if (sdpDiagnosticListener != null) sdpDiagnosticListener.onSerialDiagnostic(sdpDiagnostic);
                 stage = "CREATE_SECURE_RFCOMM";
                 candidate = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 socket = candidate;
