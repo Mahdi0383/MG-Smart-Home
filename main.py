@@ -42,7 +42,7 @@ BoxLayout:
         color: (1, 0.65, 0.35, 1)
 
     Label:
-        text: "HC-05  •  MG_SMART_HOME"
+        text: "HC-05  •  PAIRED MODULE"
         size_hint_y: None
         height: dp(28)
         color: (0.72, 0.78, 0.88, 1)
