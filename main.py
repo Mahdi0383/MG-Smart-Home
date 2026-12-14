@@ -95,11 +95,16 @@ BoxLayout:
             bold: True
             on_release: app.send("OFF")
 
-    Button:
-        text: "REFRESH STATUS"
+    BoxLayout:
         size_hint_y: None
         height: dp(48)
-        on_release: app.send("STATUS")
+        spacing: dp(10)
+        Button:
+            text: "REFRESH STATUS"
+            on_release: app.send("STATUS")
+        Button:
+            text: "TEST LINK"
+            on_release: app.send("PING")
 
     Button:
         text: "VOICE CONTROL"
