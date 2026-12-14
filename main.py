@@ -28,7 +28,7 @@ BoxLayout:
             text_size: self.size
         Label:
             id: build
-            text: "APP 2.0"
+            text: "APP 2.1"
             size_hint_x: None
             width: dp(75)
             color: (0.65, 0.72, 0.82, 1)
@@ -290,9 +290,9 @@ class MGSmartHome(App):
                     value = str(line).strip()
                     app.set_info("RX: " + value)
                     upper = value.upper().replace(" ", "")
-                    if upper in ("STATUS:ON", "LIGHT:ON", "OK:LIGHT_ON"):
+                    if upper in ("STATUS:ON", "LIGHT:ON", "OK:LIGHT_ON", "OK:ON"):
                         app.set_lamp("ON")
-                    elif upper in ("STATUS:OFF", "LIGHT:OFF", "OK:LIGHT_OFF"):
+                    elif upper in ("STATUS:OFF", "LIGHT:OFF", "OK:LIGHT_OFF", "OK:OFF"):
                         app.set_lamp("OFF")
                     elif upper == "READY":
                         app.set_info("Arduino controller is ready.")
