@@ -16,7 +16,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Arrays;
 import java.util.UUID;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Minimal MG adaptation of Kai Morich SimpleBluetoothTerminal SerialSocket.
@@ -64,7 +64,9 @@ public final class MGSerialSocket {
         else
             context.registerReceiver(disconnectReceiver, filter);
         receiverRegistered = true;
-        Executors.newSingleThreadExecutor().submit(this::run);
+        Thread worker = new Thread(this::run, "MG-HC05-SPP");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     public synchronized void disconnect() {
