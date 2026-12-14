@@ -59,6 +59,9 @@ public final class MGSerialService extends Service implements MGSerialListener {
             throw new IOException("NOT_PAIRED_IN_ANDROID_SETTINGS bond=" + bond);
         connecting = true;
         pendingLine.setLength(0);
+        // Stop Android discovery before opening the RFCOMM socket.
+        // Discovery competes with an active SPP connection and can cause timeouts.
+        adapter.cancelDiscovery();
         socket = new MGSerialSocket(getApplicationContext(), device);
         socket.connect(this);
     }
