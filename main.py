@@ -136,7 +136,7 @@ BoxLayout:
 
     TextInput:
         id: info
-        text: "1. Pair MG_SMART_HOME in Android Bluetooth settings.\\n2. Press CONNECT.\\n3. Use ON, OFF or STATUS."
+        text: "Pair HC-05 first, then CONNECT. Use ON / OFF / STATUS."
         readonly: True
         multiline: True
         font_size: "11sp"
