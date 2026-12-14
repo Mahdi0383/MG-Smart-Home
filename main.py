@@ -407,7 +407,7 @@ class MGSmartHome(App):
                 def onResults(self, bundle):
                     try:
                         results = bundle.getStringArrayList(
-                            SpeechRecognizer.RESULTS_RECOGNITION)
+                            RecognizerIntent.EXTRA_RESULTS)
                         if results and results.size():
                             phrase = str(results.get(0)).replace("ي", "ی").replace("ك", "ک")
                             app.set_info("Heard: " + phrase)
