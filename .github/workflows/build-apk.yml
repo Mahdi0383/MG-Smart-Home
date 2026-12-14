@@ -66,7 +66,7 @@ jobs:
           grep -Fq 'MGSerialService' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'MGSerialSocket' /tmp/mg-apk-check/dex-strings.txt
           grep -Fq 'createRfcommSocketToServiceRecord' /tmp/mg-apk-check/dex-strings.txt
-          grep -Fq '00001101-0000-1000-8000-00805f9b34fb' /tmp/mg-apk-check/dex-strings.txt
+          grep -Fiq '00001101-0000-1000-8000-00805f9b34fb' /tmp/mg-apk-check/dex-strings.txt
           echo 'Verified declared service, socket class, secure RFCOMM API, and standard SPP UUID.'
       - name: Upload APK
         uses: actions/upload-artifact@v4
