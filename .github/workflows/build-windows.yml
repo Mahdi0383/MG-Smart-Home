@@ -1,0 +1,35 @@
+name: Build MG Smart Home Windows App
+
+on:
+  push:
+    paths:
+      - "windows_app/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r windows_app/requirements.txt pyinstaller
+      - name: Compile check
+        run: python -m py_compile windows_app/main.py
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name MG-Smart-Home windows_app/main.py
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MG-Smart-Home-Windows-10
+          path: dist/MG-Smart-Home.exe
+          if-no-files-found: error
+          retention-days: 14
