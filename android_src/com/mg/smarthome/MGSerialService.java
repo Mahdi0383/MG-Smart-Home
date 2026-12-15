@@ -59,9 +59,9 @@ public final class MGSerialService extends Service implements MGSerialListener {
             throw new IOException("NOT_PAIRED_IN_ANDROID_SETTINGS bond=" + bond);
         connecting = true;
         pendingLine.setLength(0);
-        // Stop Android discovery before opening the RFCOMM socket.
-        // Discovery competes with an active SPP connection and can cause timeouts.
-        adapter.cancelDiscovery();
+        // Do not call adapter.cancelDiscovery() here.
+        // On Android 12+ it requires BLUETOOTH_SCAN even for an already-paired device.
+        // This app connects to a known paired MAC via RFCOMM/SPP and does not scan.
         socket = new MGSerialSocket(getApplicationContext(), device);
         socket.connect(this);
     }
